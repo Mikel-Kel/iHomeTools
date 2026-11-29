@@ -6,6 +6,8 @@ import {
 
 import ExpenseForm, { type FormScope } from "@/components/ExpenseForm.vue";
 
+import SheetCloseButton from "@/components/SheetCloseButton.vue";
+
 import type { MobileExpenseSave } from "@/contracts/mobile";
 
 import {
@@ -134,13 +136,10 @@ onBeforeUnmount(() => {
             Expense
           </h2>
 
-          <button
-            type="button"
-            class="button"
-            @click="emit('close')"
-          >
-            Close
-          </button>
+          <SheetCloseButton
+            class="close"
+            @close="emit('close')"
+          />
         </header>
 
         <p class="paid">
@@ -227,6 +226,11 @@ onBeforeUnmount(() => {
   margin: 0;
 
   font-size: var(--font-size-lg);
+}
+
+/* Zone touchable débordant sur la marge de droite. */
+.close {
+  margin-right: -6px;
 }
 
 .paid {

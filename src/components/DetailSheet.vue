@@ -2,6 +2,7 @@
 import {
   computed,
   onMounted,
+  ref,
   watch,
 } from "vue";
 
@@ -19,6 +20,15 @@ import {
 
 import { formatAmount } from "@/utils/amountFormat";
 
+import {
+  dayText,
+  groupByDay,
+  groupByMonth,
+  weekdayDate,
+} from "@/utils/dayGroups";
+
+import SheetCloseButton from "@/components/SheetCloseButton.vue";
+
 /* =========================
    Détail d'une sous-catégorie (Follow-up)
 
@@ -33,7 +43,14 @@ import { formatAmount } from "@/utils/amountFormat";
    Texte : commentaire, sinon texte de la banque, et montant ;
    en dessous, date suivie du commerçant s'il est différent.
    Non confirmé : marque « Unconfirmed ». Fond alterné d'une
-   ligne à l'autre.
+   ligne à l'autre dans chaque intertitre.
+
+   Intertitres : Month, par jour (Today, Yesterday, Last week,
+   puis « Mon 17.11 ») ; Year to date et Year, par mois de
+   référence (« November »), jour sur chaque ligne.
+   Pastilles All et « Unconfirmed · n » (nombre de lignes,
+   pas de montant), seulement s'il y a des lignes non
+   confirmées ; jamais gardé, All à chaque ouverture.
    Relu à l'ouverture et quand mobile.json change pendant que
    le panneau est ouvert (mobileDetails.ts).
 ========================= */
@@ -62,6 +79,39 @@ const lines =
       .filter(line => line.subCategoryId === props.subCategoryId && props.months.includes(line.month))
   );
 
+/* Jour de l'iPhone à l'ouverture du panneau. */
+const today =
+  dayText(new Date());
+
+const unconfirmedCount =
+  computed(() =>
+    lines.value.filter(line => line.kind === "pending").length
+  );
+
+const chosenUnconfirmed =
+  ref(false);
+
+/* Filtre devenu vide (lignes confirmées entre-temps) : retour à All. */
+const onlyUnconfirmed =
+  computed(() =>
+    chosenUnconfirmed.value && unconfirmedCount.value > 0
+  );
+
+const shownLines =
+  computed(() =>
+    onlyUnconfirmed.value
+      ? lines.value.filter(line => line.kind === "pending")
+      : lines.value
+  );
+
+/* Un seul mois : par jour ; plusieurs : par mois de référence. */
+const groups =
+  computed(() =>
+    props.months.length === 1
+      ? groupByDay(shownLines.value, line => line.date, today)
+      : groupByMonth(shownLines.value, line => line.month, today)
+  );
+
 /* Copie plus ancienne que les montants affichés (lecture échouée, hors ligne). */
 const stale =
   computed(() =>
@@ -70,22 +120,23 @@ const stale =
     !detailsLoading.value
   );
 
-/* AAAA-MM-JJ → JJ.MM.AAAA */
-function displayDate(
-  value: string
-): string {
-  const match =
-    /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-
-  return match
-    ? `${match[3]}.${match[2]}.${match[1]}`
-    : value;
-}
-
 function mainText(
   line: DetailLine
 ): string {
   return line.comment ?? line.bankText ?? line.partyLabel ?? "No text";
+}
+
+/* Jour (si l'intertitre en couvre plusieurs) et commerçant, séparés par « · ». */
+function metaText(
+  line: DetailLine,
+  dated: boolean
+): string {
+  return [
+    dated ? weekdayDate(line.date) : "",
+    merchantText(line),
+  ]
+    .filter(part => part !== "")
+    .join(" · ");
 }
 
 function merchantText(
@@ -132,13 +183,10 @@ watch(
             </p>
           </div>
 
-          <button
-            type="button"
-            class="button"
-            @click="emit('close')"
-          >
-            Close
-          </button>
+          <SheetCloseButton
+            class="close"
+            @close="emit('close')"
+          />
         </header>
 
         <p
@@ -154,6 +202,33 @@ watch(
         >
           These details may be older than the figures shown.
         </p>
+
+        <div
+          v-if="unconfirmedCount > 0"
+          class="filters"
+          role="group"
+          aria-label="Filter"
+        >
+          <button
+            type="button"
+            class="chip"
+            :class="{ active: !onlyUnconfirmed }"
+            :aria-pressed="!onlyUnconfirmed"
+            @click="chosenUnconfirmed = false"
+          >
+            All
+          </button>
+
+          <button
+            type="button"
+            class="chip unconfirmed-chip"
+            :class="{ active: onlyUnconfirmed }"
+            :aria-pressed="onlyUnconfirmed"
+            @click="chosenUnconfirmed = true"
+          >
+            Unconfirmed · {{ unconfirmedCount }}
+          </button>
+        </div>
 
         <p
           v-if="!mobileDetails && detailsLoading"
@@ -188,30 +263,45 @@ watch(
           class="lines"
         >
           <li
-            v-for="(line, index) in lines"
-            :key="line.expenseId ?? `${line.date}-${index}`"
-            class="line"
+            v-for="group in groups"
+            :key="group.key"
+            class="group"
           >
-            <div class="line-main">
-              <span class="line-text">{{ mainText(line) }}</span>
+            <p class="group-title">
+              <span class="heading-pill">{{ group.title }}</span>
+            </p>
 
-              <span class="line-amount">
-                {{ formatAmount(line.amount) }}
-              </span>
-            </div>
-
-            <div class="line-sub">
-              <span class="line-meta">
-                {{ displayDate(line.date) }}<template v-if="merchantText(line)"> · {{ merchantText(line) }}</template>
-              </span>
-
-              <span
-                v-if="line.kind === 'pending'"
-                class="unconfirmed"
+            <ul class="group-lines">
+              <li
+                v-for="(line, index) in group.items"
+                :key="line.expenseId ?? `${line.date}-${index}`"
+                class="line"
               >
-                Unconfirmed
-              </span>
-            </div>
+                <div class="line-main">
+                  <span class="line-text">{{ mainText(line) }}</span>
+
+                  <span class="line-amount">
+                    {{ formatAmount(line.amount) }}
+                  </span>
+                </div>
+
+                <div
+                  v-if="metaText(line, group.dated) || line.kind === 'pending'"
+                  class="line-sub"
+                >
+                  <span class="line-meta">
+                    {{ metaText(line, group.dated) }}
+                  </span>
+
+                  <span
+                    v-if="line.kind === 'pending'"
+                    class="unconfirmed"
+                  >
+                    Unconfirmed
+                  </span>
+                </div>
+              </li>
+            </ul>
           </li>
         </ul>
 
@@ -264,6 +354,11 @@ watch(
   min-width: 0;
 }
 
+/* Icône alignée sur le titre, la zone touchable débordant sur la marge. */
+.close {
+  margin: -6px -6px 0 0;
+}
+
 .sheet-header h2 {
   margin: 0;
 
@@ -314,6 +409,37 @@ watch(
   overflow: hidden;
 }
 
+.group + .group {
+  border-top: 1px solid var(--border);
+}
+
+.group-title {
+  margin: 0;
+  padding: 10px 14px 6px;
+}
+
+/* Intertitre en pastille, distinct des lignes. */
+.heading-pill {
+  display: inline-block;
+  padding: 2px 10px;
+
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+  border-radius: 999px;
+
+  background: var(--primary-soft);
+  color: var(--primary);
+
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.group-lines {
+  margin: 0;
+  padding: 0;
+
+  list-style: none;
+}
+
 .line {
   display: flex;
   flex-direction: column;
@@ -324,6 +450,45 @@ watch(
 
 .line:nth-child(even) {
   background: var(--primary-soft);
+}
+
+/* Pastilles de filtre. */
+.filters {
+  display: flex;
+  gap: 8px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+
+  min-height: 36px;
+  padding: 0 14px;
+
+  border: 1px solid var(--border);
+  border-radius: 18px;
+
+  background: var(--surface);
+  color: var(--text);
+
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  white-space: nowrap;
+
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chip.unconfirmed-chip {
+  color: var(--warning);
+}
+
+.chip.active {
+  border-color: var(--primary);
+
+  background: var(--primary);
+  color: var(--btn-primary-text);
 }
 
 .line-main,

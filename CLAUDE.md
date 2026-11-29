@@ -64,6 +64,12 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   file quand `mobile.json` publie la saisie (clientUpdatedAt au moins aussi récent), ou sur le succès d'une annulation ;
   une saisie jamais partie et annulée est seulement retirée. Refus lu dans `events/status/<nom>`, affiché tel quel,
   « Discard » dans History.
+- Expenses (`HistoryView.vue`) : intertitres Today, Yesterday, Last week (2 à 7 jours, jour sur la ligne), puis un par
+  jour (« Mon 17.11 ») ; sinon heure seule sur la ligne. Aucun filtre (choix de Michel).
+- Détail d'une sous-catégorie (`DetailSheet.vue`) : intertitres par jour en Month (mêmes règles), par mois de
+  référence en Year to date et Year (« November », jour sur la ligne) ; règles communes dans `src/utils/dayGroups.ts`.
+  Pastilles All et « Unconfirmed · n » (nombre de lignes), seulement s'il y a des lignes non confirmées, jamais gardé.
+  Pas de filtre par carte : `details.json` ne publie pas la carte (contrat mobile à faire évoluer si besoin).
 - Formulaire commun `ExpenseForm.vue` (Add et modification ; `scope` : `all`, `classification`, `none`). History ouvre
   `ExpenseSheet.vue` : saisie ouverte ou refusée, tout modifiable et annulable (deux touchers) ; liée, sous-catégorie,
   commerçant et commentaire seulement, annulable (le Mac défait la liaison) ; allouée, annulée, en cours d'envoi ou d'annulation :

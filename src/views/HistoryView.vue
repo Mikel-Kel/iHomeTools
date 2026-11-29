@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {
   computed,
+  onMounted,
+  onUnmounted,
   ref,
 } from "vue";
 
@@ -30,6 +32,12 @@ import { deviceOwner } from "@/services/environment/environmentState";
 
 import { formatAmount } from "@/utils/amountFormat";
 
+import {
+  dayText,
+  groupByDay,
+  weekdayDate,
+} from "@/utils/dayGroups";
+
 /* =========================
    Saisies récentes et leur état
 
@@ -51,6 +59,10 @@ import { formatAmount } from "@/utils/amountFormat";
    annulable ; liée, sous-catégorie, commerçant et commentaire seulement,
    annulable (le Mac défait la liaison, contrat § 4.2) ; allouée, annulée, en cours d'envoi ou
    d'annulation : lecture seule.
+
+   Intertitres par jour du paiement : Today, Yesterday,
+   Last week (2 à 7 jours, jour sur chaque ligne), puis
+   « Mon 17.11 ».
 ========================= */
 
 interface EditRules {
@@ -273,6 +285,30 @@ const rows =
       .sort((a, b) => b.expense.paidAt.localeCompare(a.expense.paidAt));
   });
 
+/* Jour de l'iPhone, relu au retour au premier plan (Today et Yesterday justes après minuit). */
+const today =
+  ref(dayText(new Date()));
+
+function refreshToday(): void {
+  if (document.visibilityState === "visible") {
+    today.value = dayText(new Date());
+  }
+}
+
+onMounted(() => {
+  document.addEventListener("visibilitychange", refreshToday);
+});
+
+onUnmounted(() => {
+  document.removeEventListener("visibilitychange", refreshToday);
+});
+
+/* Lignes par jour du paiement, dans l'ordre de la liste. */
+const dayGroups =
+  computed(() =>
+    groupByDay(rows.value, row => row.expense.paidAt.slice(0, 10), today.value)
+  );
+
 /* Saisie ouverte dans le panneau ; ses règles suivent la file et mobile.json. */
 const selectedId =
   ref<string | null>(null);
@@ -282,16 +318,20 @@ const selected =
     rows.value.find(row => row.expense.id === selectedId.value) ?? null
   );
 
-/* AAAA-MM-JJTHH:MM:SS → JJ.MM HH:MM */
-function shortDateTime(
-  value: string
+/* AAAA-MM-JJTHH:MM:SS → HH:MM, précédée du jour (« Mon 24.11 ») si l'intertitre couvre plusieurs jours. */
+function rowTime(
+  value: string,
+  dated: boolean
 ): string {
   const match =
-    /^\d{4}-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+    /T(\d{2}):(\d{2})/.exec(value);
 
-  return match
-    ? `${match[2]}.${match[1]} ${match[3]}:${match[4]}`
-    : value;
+  const time =
+    match ? `${match[1]}:${match[2]}` : value;
+
+  return dated
+    ? `${weekdayDate(value.slice(0, 10))} ${time}`
+    : time;
 }
 </script>
 
@@ -315,69 +355,78 @@ function shortDateTime(
       v-if="rows.length"
       class="rows"
     >
-      <li
-        v-for="row in rows"
-        :key="row.expense.id"
-        class="row"
+      <template
+        v-for="group in dayGroups"
+        :key="group.key"
       >
-        <button
-          type="button"
-          class="row-open"
-          @click="selectedId = row.expense.id"
+        <li class="day-title">
+          <span class="heading-pill">{{ group.title }}</span>
+        </li>
+
+        <li
+          v-for="row in group.items"
+          :key="row.expense.id"
+          class="row"
         >
-          <span class="row-main">
-            <span class="row-title">
-              {{ subCategoryLabel(row.expense.subCategoryId) }}
-            </span>
-
-            <span class="row-amount">
-              {{ formatAmount(row.expense.amount) }} {{ row.expense.currency }}
-            </span>
-          </span>
-
-          <span class="row-meta">
-            <span>
-              <span
-                class="card-dot"
-                :style="cardStyle(row.expense.cardId)"
-              />
-              {{ shortDateTime(row.expense.paidAt) }} · {{ cardLabel(row.expense.cardId) }}
-              <template v-if="merchantText(row.expense)"> · {{ merchantText(row.expense) }}</template>
-              <template v-if="row.expense.comment"> · {{ row.expense.comment }}</template>
-            </span>
-
-            <span class="pills">
-              <StatusPill
-                v-if="row.openTooLong"
-                tone="warning"
-              >
-                Not linked yet
-              </StatusPill>
-
-              <StatusPill :tone="row.tone">
-                {{ row.state }}
-              </StatusPill>
-            </span>
-          </span>
-
-          <span
-            v-if="row.message"
-            class="row-message"
-            :class="{ error: row.rejected }"
+          <button
+            type="button"
+            class="row-open"
+            @click="selectedId = row.expense.id"
           >
-            {{ row.message }}
-          </span>
-        </button>
+            <span class="row-main">
+              <span class="row-title">
+                {{ subCategoryLabel(row.expense.subCategoryId) }}
+              </span>
 
-        <button
-          v-if="row.rejected"
-          type="button"
-          class="button discard"
-          @click="discardExpense(row.expense.id)"
-        >
-          Discard
-        </button>
-      </li>
+              <span class="row-amount">
+                {{ formatAmount(row.expense.amount) }} {{ row.expense.currency }}
+              </span>
+            </span>
+
+            <span class="row-meta">
+              <span>
+                <span
+                  class="card-dot"
+                  :style="cardStyle(row.expense.cardId)"
+                />
+                {{ rowTime(row.expense.paidAt, group.dated) }} · {{ cardLabel(row.expense.cardId) }}
+                <template v-if="merchantText(row.expense)"> · {{ merchantText(row.expense) }}</template>
+                <template v-if="row.expense.comment"> · {{ row.expense.comment }}</template>
+              </span>
+
+              <span class="pills">
+                <StatusPill
+                  v-if="row.openTooLong"
+                  tone="warning"
+                >
+                  Not linked yet
+                </StatusPill>
+
+                <StatusPill :tone="row.tone">
+                  {{ row.state }}
+                </StatusPill>
+              </span>
+            </span>
+
+            <span
+              v-if="row.message"
+              class="row-message"
+              :class="{ error: row.rejected }"
+            >
+              {{ row.message }}
+            </span>
+          </button>
+
+          <button
+            v-if="row.rejected"
+            type="button"
+            class="button discard"
+            @click="discardExpense(row.expense.id)"
+          >
+            Discard
+          </button>
+        </li>
+      </template>
     </ul>
 
     <ExpenseSheet
@@ -425,7 +474,34 @@ function shortDateTime(
   border-top: 1px solid var(--border);
 }
 
-.row:first-child {
+.day-title {
+  padding: 12px 14px 6px;
+
+  border-top: 1px solid var(--border);
+}
+
+/* Intertitre en pastille, distinct des lignes. */
+.heading-pill {
+  display: inline-block;
+  padding: 2px 10px;
+
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+  border-radius: 999px;
+
+  background: var(--primary-soft);
+  color: var(--primary);
+
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.day-title:first-child {
+  padding-top: 8px;
+
+  border-top: none;
+}
+
+.day-title + .row {
   border-top: none;
 }
 
