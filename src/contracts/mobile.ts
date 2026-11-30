@@ -54,6 +54,13 @@ import {
    sinon null (absent : null) ; servent à retrouver la carte
    d'un ticket de caisse lu. Carte clôturée (v0.14) : jamais
    publiée.
+
+   TWINT (v0.15) : twint d'une carte de débit, TWINT possible
+   depuis son compte (absent : false). L'app propose alors
+   une entrée « TWINT » en plus de la carte (même
+   propriétaire, couleur et suivi) ; une saisie faite avec
+   elle garde le cardId de la carte et porte twint: true
+   (absent : false). Le Mac la lie à un débit TWINT du compte.
 ========================= */
 
 export const MOBILE_FOLDER = "mobile";
@@ -84,6 +91,9 @@ export interface PaymentMean {
 
   /* 4 derniers chiffres de la carte (v0.13) ; null s'ils ne sont pas connus. */
   cardDigits: string | null;
+
+  /* TWINT possible depuis le compte de la carte (v0.15). */
+  twint: boolean;
 }
 
 export interface MonthFigures {
@@ -133,6 +143,10 @@ export interface MobileEntry {
   id: string;
   paidAt: string;
   cardId: number;
+
+  /* Paiement TWINT débité du compte de la carte (v0.15). */
+  twint: boolean;
+
   owner: string | null;
   amount: number;
   currency: string;
@@ -299,6 +313,7 @@ export function readMobileData(
         currency: asString(mean.currency, "CHF"),
         tracked: mean.tracked !== false,
         cardDigits: /^\d{4}$/.test(asString(mean.cardDigits)) ? asString(mean.cardDigits) : null,
+        twint: mean.twint === true,
       })),
 
     subCategories: objects(file.subCategories)
@@ -342,6 +357,7 @@ export function readMobileData(
         id: asString(entry.id),
         paidAt: asString(entry.paidAt),
         cardId: asNumber(entry.cardId),
+        twint: entry.twint === true,
         owner: readOwner(entry.owner),
         amount: asNumber(entry.amount),
         currency: asString(entry.currency, "CHF"),
@@ -414,9 +430,11 @@ export function readExchangeCurrencies(
    événement dont clientUpdatedAt n'est pas plus récent que
    la base ne change rien (envoi répété sans effet). Pas de
    tag. Commerçant facultatif : partyId ou partyName (100
-   caractères au plus), au plus l'un des deux. Saisie liée :
-   seuls subCategoryId, comment et le commerçant peuvent
-   changer ; saisie allouée ou annulée : refus.
+   caractères au plus), au plus l'un des deux. twint (v0.15) :
+   paiement TWINT de la carte cardId, qui doit l'avoir.
+   Saisie liée : seuls subCategoryId, comment et le
+   commerçant peuvent changer ; saisie allouée ou annulée :
+   refus.
 
    MOBILE_EXPENSE_CANCELLED (suffixe _DEL) : annulation ;
    saisie liée : le Mac défait la liaison ; mouvement libéré :
@@ -438,6 +456,10 @@ export interface MobileExpenseSave {
   paidAt: string;
 
   cardId: number;
+
+  /* Paiement TWINT débité du compte de la carte (v0.15). */
+  twint: boolean;
+
   amount: number;
   currency: string;
   subCategoryId: number;

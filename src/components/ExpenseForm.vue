@@ -9,7 +9,10 @@ import {
 
 import MerchantField from "@/components/MerchantField.vue";
 
-import { PARTY_NAME_MAX } from "@/contracts/mobile";
+import {
+  PARTY_NAME_MAX,
+  type PaymentMean,
+} from "@/contracts/mobile";
 
 import type { ExpenseValues } from "@/services/mobile/expenseQueue";
 
@@ -25,6 +28,7 @@ import {
   ownPaymentMeans,
   parties,
   ownSubCategories,
+  paymentLabel,
   subCategoryLabel,
 } from "@/services/mobile/mobileData";
 
@@ -42,9 +46,13 @@ import {
    suivi, contrat v0.10) ; utilisé par Add (nouvelle saisie) et par
    History (modification).
 
-   Nouvelle saisie (initial absent) : dernière carte utilisée
-   (ht:<envId>:mex.lastCard), sinon la première ; retenue à
-   chaque enregistrement. Sous-catégorie proposée : la seule
+   Cartes : celles du propriétaire, chacune suivie de son
+   entrée « TWINT » si elle a TWINT (contrat v0.15 : même
+   carte, twint: true ; même couleur, devise et suivi).
+
+   Nouvelle saisie (initial absent) : dernière carte ou
+   entrée TWINT utilisée (ht:<envId>:mex.lastCard), sinon la
+   première ; retenue à chaque enregistrement. Sous-catégorie proposée : la seule
    possible, sinon la plus utilisée parmi les saisies du
    propriétaire publiées dans mobile.json (60 derniers jours,
    hors annulées), dans l'ordre du Mac à égalité ; aucune
@@ -78,7 +86,9 @@ import {
    choix de carte, modifiable (CHF et devises du fichier des
    cours).
 
-   Ticket de caisse lu (Add, prefill) : carte du propriétaire
+   Ticket de caisse lu (Add, prefill) : payé par TWINT,
+   l'entrée TWINT du propriétaire (une seule ; aucune ou
+   plusieurs : carte gardée) ; sinon carte du propriétaire
    dont les 4 derniers chiffres sont ceux du ticket (une
    seule, contrat mobile v0.13 ; aucune ou plusieurs : carte
    gardée), montant, devise proposée (CHF ou devise du
@@ -98,6 +108,9 @@ import {
 export interface FormPrefill {
   /* 4 derniers chiffres de la carte du ticket. */
   cardDigits: string | null;
+
+  /* Payé par TWINT (capture d'écran d'une confirmation, ticket). */
+  twint: boolean;
 
   amount: number | null;
   currency: string | null;
@@ -149,8 +162,11 @@ const LAST_CARD = "mex.lastCard";
 
 const DATE_DAYS_BACK = 60;
 
+/* Carte, ou son entrée TWINT (même cardId, twint). */
 interface CardOption {
+  key: string;
   cardId: number;
+  twint: boolean;
   label: string;
   color: string | null;
   currency: string;
@@ -168,6 +184,9 @@ const amountText =
 
 const cardId =
   ref<number | null>(props.initial?.cardId ?? null);
+
+const twint =
+  ref(props.initial?.twint ?? false);
 
 const currency =
   ref(props.initial?.currency ?? "");
@@ -286,34 +305,74 @@ const amountEditable =
 const classificationEditable =
   computed(() => props.scope !== "none");
 
-/* Cartes du propriétaire, plus celle de la saisie modifiée si elle n'en fait plus partie. */
+function optionKey(
+  id: number,
+  isTwint: boolean
+): string {
+  return isTwint ? `${id}:twint` : String(id);
+}
+
+function cardOption(
+  mean: PaymentMean,
+  isTwint: boolean
+): CardOption {
+  return {
+    key: optionKey(mean.cardId, isTwint),
+    cardId: mean.cardId,
+    twint: isTwint,
+    label: paymentLabel(mean.cardId, isTwint),
+    color: mean.color,
+    currency: mean.currency,
+    tracked: mean.tracked,
+    cardDigits: isTwint ? null : mean.cardDigits,
+  };
+}
+
+/*
+  Cartes du propriétaire, chacune suivie de son entrée TWINT,
+  plus le moyen de la saisie modifiée s'il n'en fait plus
+  partie.
+*/
 const cards =
   computed<CardOption[]>(() => {
     const own: CardOption[] =
-      ownPaymentMeans.value;
+      ownPaymentMeans.value.flatMap(mean =>
+        mean.twint
+          ? [cardOption(mean, false), cardOption(mean, true)]
+          : [cardOption(mean, false)]
+      );
 
-    const initialId =
-      props.initial?.cardId;
+    const initial =
+      props.initial;
 
-    if (initialId === undefined || own.some(mean => mean.cardId === initialId)) {
+    if (!initial || own.some(card => card.key === optionKey(initial.cardId, initial.twint))) {
       return own;
     }
 
     const known =
-      mobileData.value?.paymentMeans.find(mean => mean.cardId === initialId);
+      mobileData.value?.paymentMeans.find(mean => mean.cardId === initial.cardId);
 
     return [
       ...own,
       {
-        cardId: initialId,
-        label: known?.label ?? `Card ${initialId}`,
+        key: optionKey(initial.cardId, initial.twint),
+        cardId: initial.cardId,
+        twint: initial.twint,
+        label: paymentLabel(initial.cardId, initial.twint),
         color: known?.color ?? null,
-        currency: known?.currency ?? props.initial!.currency,
+        currency: known?.currency ?? initial.currency,
         tracked: known?.tracked ?? true,
-        cardDigits: known?.cardDigits ?? null,
+        cardDigits: null,
       },
     ];
   });
+
+const selectedKey =
+  computed(() =>
+    cardId.value === null
+      ? null
+      : optionKey(cardId.value, twint.value)
+  );
 
 /* Carte choisie suivie, ou hors suivi (contrat v0.10). */
 const cardTracked =
@@ -434,31 +493,52 @@ function cardCurrency(
 }
 
 function selectCard(
-  id: number
+  card: CardOption
 ) {
-  cardId.value = id;
-  currency.value = cardCurrency(id);
+  cardId.value = card.cardId;
+  twint.value = card.twint;
+  currency.value = card.currency;
 }
 
-/* Nouvelle saisie : carte retenue, sinon la première ; carte retirée du Mac : la première. */
+/* Dernier moyen retenu : { cardId, twint } ; un numéro seul (avant la v0.15) est la carte. */
+function readLastCard(
+  raw: unknown
+): string | null {
+  if (typeof raw === "number") {
+    return optionKey(raw, false);
+  }
+
+  const value =
+    raw as { cardId?: unknown; twint?: unknown } | null;
+
+  return value && typeof value === "object" && typeof value.cardId === "number"
+    ? optionKey(value.cardId, value.twint === true)
+    : null;
+}
+
+/* Nouvelle saisie : moyen retenu, sinon le premier ; moyen retiré du Mac : le premier. */
 watch(
   cards,
 
   list => {
-    if (props.initial || list.some(card => card.cardId === cardId.value)) {
+    if (props.initial || list.some(card => card.key === selectedKey.value)) {
       return;
     }
 
     const last =
-      readStored(LAST_CARD, raw => (typeof raw === "number" ? raw : null));
+      readStored(LAST_CARD, readLastCard);
 
-    const id =
-      list.find(card => card.cardId === last)?.cardId ??
-      list[0]?.cardId ??
-      null;
+    const card =
+      list.find(option => option.key === last) ??
+      list[0];
 
-    cardId.value = id;
-    currency.value = cardCurrency(id);
+    if (card) {
+      selectCard(card);
+    } else {
+      cardId.value = null;
+      twint.value = false;
+      currency.value = "";
+    }
   },
 
   {
@@ -510,6 +590,7 @@ const changed =
       !initial ||
       amount.value !== initial.amount ||
       cardId.value !== initial.cardId ||
+      twint.value !== initial.twint ||
       currency.value !== initial.currency ||
       subCategoryId.value !== initial.subCategoryId ||
       trimmedComment.value !== initial.comment ||
@@ -539,11 +620,12 @@ function save() {
   }
 
   if (!props.initial) {
-    writeStored(LAST_CARD, cardId.value);
+    writeStored(LAST_CARD, { cardId: cardId.value, twint: twint.value });
   }
 
   emit("submit", {
     cardId: cardId.value!,
+    twint: twint.value,
     amount: amount.value!,
     currency: currency.value,
     subCategoryId: subCategoryId.value!,
@@ -579,15 +661,26 @@ function prefill(
 
   refreshToday();
 
-  if (values.cardDigits) {
+  const kept =
+    cards.value.find(card => card.key === selectedKey.value)?.label ?? "the chosen card";
+
+  if (values.twint) {
+    const matches =
+      cards.value.filter(card => card.twint);
+
+    if (matches.length === 1) {
+      selectCard(matches[0]);
+    } else if (matches.length > 1) {
+      skipped.push(`Paid with TWINT, and several of your cards have it: ${kept} kept.`);
+    } else {
+      skipped.push(`Paid with TWINT, which none of your cards has: ${kept} kept.`);
+    }
+  } else if (values.cardDigits) {
     const matches =
       cards.value.filter(card => card.cardDigits === values.cardDigits);
 
-    const kept =
-      cards.value.find(card => card.cardId === cardId.value)?.label ?? "the chosen card";
-
     if (matches.length === 1) {
-      selectCard(matches[0].cardId);
+      selectCard(matches[0]);
     } else if (matches.length > 1) {
       skipped.push(`Several of your cards end with ${values.cardDigits}: ${kept} kept.`);
     } else {
@@ -714,19 +807,19 @@ watch(
     <!-- Card -->
 
     <section class="field">
-      <h2>Card</h2>
+      <h2>Paid with</h2>
 
       <div class="choices cards">
         <button
           v-for="card in cards"
-          :key="card.cardId"
+          :key="card.key"
           type="button"
           class="choice"
-          :class="{ selected: card.cardId === cardId, colored: !!card.color }"
+          :class="{ selected: card.key === selectedKey, colored: !!card.color }"
           :style="cardStyle(card.color)"
-          :aria-pressed="card.cardId === cardId"
+          :aria-pressed="card.key === selectedKey"
           :disabled="!amountEditable"
-          @click="selectCard(card.cardId)"
+          @click="selectCard(card)"
         >
           <span class="card-label">{{ card.label }}</span>
         </button>

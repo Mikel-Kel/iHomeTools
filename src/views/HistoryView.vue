@@ -20,6 +20,7 @@ import {
   mobileData,
   ownEntries,
   partyLabel,
+  paymentLabel,
   subCategoryLabel,
 } from "@/services/mobile/mobileData";
 
@@ -157,6 +158,7 @@ function entryExpense(
     id: entry.id,
     paidAt: entry.paidAt,
     cardId: entry.cardId,
+    twint: entry.twint,
     amount: entry.amount,
     currency: entry.currency,
     subCategoryId: entry.subCategoryId,
@@ -204,19 +206,13 @@ function merchantText(
     : expense.partyName ?? "";
 }
 
-/* Cartes publiées (toutes, propriétaire compris) : libellé et couleur. */
+/* Cartes publiées (toutes, propriétaire compris) : couleur. */
 const cards =
   computed(() =>
     new Map(
       (mobileData.value?.paymentMeans ?? []).map(mean => [mean.cardId, mean])
     )
   );
-
-function cardLabel(
-  id: number
-): string {
-  return cards.value.get(id)?.label ?? `Card ${id}`;
-}
 
 function cardStyle(
   id: number
@@ -389,7 +385,7 @@ function rowTime(
                   class="card-dot"
                   :style="cardStyle(row.expense.cardId)"
                 />
-                {{ rowTime(row.expense.paidAt, group.dated) }} · {{ cardLabel(row.expense.cardId) }}
+                {{ rowTime(row.expense.paidAt, group.dated) }} · {{ paymentLabel(row.expense.cardId, row.expense.twint) }}
                 <template v-if="merchantText(row.expense)"> · {{ merchantText(row.expense) }}</template>
                 <template v-if="row.expense.comment"> · {{ row.expense.comment }}</template>
               </span>

@@ -1,7 +1,7 @@
 # iHomeTools — web app iPhone (front-end)
 
 Application personnelle, **iPhone uniquement**, compagnon de HomeTools : saisie des dépenses par carte au moment du
-paiement (Twint en seconde phase) et réel face au budget pour les sous-catégories choisies.
+paiement (carte ou TWINT) et réel face au budget pour les sous-catégories choisies.
 Développeur unique : Michel.
 
 Repos liés : HomeTools (PWA Mac / iPad) dans `../HomeTools`, backend AppleScript et Python dans `../Backend`, proxy Flask
@@ -79,11 +79,17 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
 - Ticket de caisse (contrat multi-environnements 1.9.0, § 5.3, `src/contracts/receipt.ts`,
   `src/services/receipt/receiptReader.ts`) : « Scan receipt » d'Add (proxy joignable et `receiptRead`), photo prise ou
   choisie, réduite à 1500 px en JPEG, envoyée à `POST /api/receipt/read` (le proxy appelle Haiku 5.5, rien n'est
-  gardé). `ExpenseForm.prefill` reprend la carte (la seule du propriétaire dont `cardDigits`, contrat mobile v0.13,
-  est celui du ticket ; aucune ou plusieurs : carte gardée, signalé), montant, devise proposée, date dans les limites et commerçant (partie
+  gardé). `ExpenseForm.prefill` reprend la carte (payé par TWINT : l'entrée TWINT du propriétaire ; sinon la seule du
+  propriétaire dont `cardDigits`, contrat mobile v0.13, est celui du ticket ; aucune ou plusieurs : carte gardée,
+  signalé), montant, devise proposée, date dans les limites et commerçant (partie
   retrouvée par `merchantBrand`, sinon par le texte du ticket, mots entiers ; sinon texte libre) ;
-  sous-catégorie (sauf si elle ne va plus avec la carte) et commentaire inchangés. Note « check before saving » avec ce qui n'est pas repris, cash ou TWINT
-  signalés ; Michel confirme toujours.
+  sous-catégorie (sauf si elle ne va plus avec la carte) et commentaire inchangés. Note « check before saving » avec ce qui n'est pas repris, cash
+  signalé ; Michel confirme toujours.
+- TWINT (contrat mobile v0.15) : carte de débit avec `twint: true` (cochée dans Master data, au plus une par compte et
+  par propriétaire) → Add propose une entrée « TWINT » juste après elle (même couleur, devise et suivi) ; la saisie
+  garde le `cardId` de la carte avec `twint: true` (absent = `false`, file d'attente comprise) ; le Mac la lie à un
+  débit TWINT du compte. Libellé « TWINT », « TWINT · <carte> » si le propriétaire en a plusieurs (`paymentLabel`,
+  `mobileData.ts`) ; dernier moyen retenu `mex.lastCard` = `{ cardId, twint }` (ancien numéro seul accepté).
 - Écrans : barre d'onglets en bas (`App.vue`, sans routeur) : Add (`AddView.vue`), Follow-up
   (`BudgetView.vue`), Expenses (`HistoryView.vue`) ; noms internes Budget et History dans le code.
 - Le Mac calcule tout (réel, budget, non confirmé) : l'app ne fait aucun total ni agrégat. Seule exception (choix de
@@ -142,6 +148,8 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
 13. Lecture d'un ticket de caisse, lot R1 (contrat multi-environnements 1.9.0, proxy fait) : « Scan receipt » dans
     Add, préremplissage sans la carte (fait). Lot R2 : carte retrouvée par `cardDigits` (contrat mobile v0.13 ; v0.14 :
     cartes clôturées jamais publiées, rien à faire) (fait).
+14. Lot M4, TWINT (contrat mobile v0.15, Backend fait) : entrée « TWINT » des cartes qui l'ont, `twint` des saisies,
+    « TWINT » dans Expenses, capture d'écran TWINT lue par « Scan receipt » → entrée TWINT choisie (fait).
 
 ## Backlog
 
@@ -159,10 +167,8 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   Étape 2, carte : 4 derniers caractères de `CardInternalID` (champ Card existant, choix de Michel : rien à saisir),
   publiés par le Mac dans `paymentMeans[].cardDigits` de `mobile.json` (contrat mobile v0.13) ; aucune ou plusieurs
   cartes du propriétaire avec ces chiffres : carte choisie gardée, signalé.
-- **TWINT (lot M4)** : une web app ne lit rien de l'app TWINT (pas d'API pour un particulier, pas de partage vers une
-  web app). Pistes : TWINT comme moyen de paiement dans Add, lié au mouvement « TWINT … » de l'import bancaire (règle
-  de liaison à définir avec le Backend) ; capture d'écran de la confirmation lue comme un ticket ; export de
-  l'historique depuis l'app TWINT, s'il existe (à vérifier).
+- **TWINT, suite du lot M4** : vérifier sur 2 ou 3 vraies captures d'écran de confirmation TWINT que montant, date et
+  commerçant sont bien lus (paiement à une personne compris).
 - **Raccourci iOS « Transaction »** (iOS 17+, paiements Apple Pay par carte du Wallet, pas TWINT) : l'automatisation
   ouvre l'app avec Add prérempli (`?amount=…&card=…&merchant=…`) ; l'app lit ces paramètres à l'ouverture. À vérifier
   sur l'iPhone : disponibilité pour les cartes de Michel et données transmises.

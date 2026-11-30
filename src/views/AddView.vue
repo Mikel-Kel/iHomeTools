@@ -109,7 +109,8 @@ async function onReceiptChosen() {
 
     const notes =
       form.value?.prefill({
-        cardDigits: reading.paymentMethod === "cash" ? null : reading.cardDigits,
+        cardDigits: reading.paymentMethod === "card" || reading.paymentMethod === null ? reading.cardDigits : null,
+        twint: reading.paymentMethod === "twint",
         amount: reading.amount,
         currency: reading.currency,
         paidDate: reading.date,
@@ -123,8 +124,6 @@ async function onReceiptChosen() {
 
     if (reading.paymentMethod === "cash") {
       notes.push("The receipt says paid in cash.");
-    } else if (reading.paymentMethod === "twint") {
-      notes.push("The receipt says paid with TWINT.");
     }
 
     scanNotes.value = ["Read from the receipt: check before saving.", ...notes];

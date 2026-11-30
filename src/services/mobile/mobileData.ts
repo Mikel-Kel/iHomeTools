@@ -199,6 +199,36 @@ export function partyLabel(
   );
 }
 
+/*
+  Moyen de paiement affiché : libellé de la carte, ou
+  « TWINT » (contrat v0.15), suivi du libellé de la carte si
+  son propriétaire a plusieurs cartes TWINT.
+*/
+export function paymentLabel(
+  cardId: number,
+  twint: boolean
+): string {
+  const means =
+    mobileData.value?.paymentMeans ?? [];
+
+  const card =
+    means.find(mean => mean.cardId === cardId);
+
+  const label =
+    card?.label ?? `Card ${cardId}`;
+
+  if (!twint) {
+    return label;
+  }
+
+  const twintCards =
+    means.filter(mean => mean.twint && card && mean.owner === card.owner).length;
+
+  return twintCards > 1
+    ? `TWINT · ${label}`
+    : "TWINT";
+}
+
 /* Abonnés prévenus après chaque lecture réussie (file d'attente). */
 const listeners =
   new Set<(data: MobileData) => void>();

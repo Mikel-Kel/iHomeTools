@@ -160,6 +160,10 @@ function readExpense(
     id: asString(value.id),
     paidAt: asString(value.paidAt),
     cardId: asNumber(value.cardId),
+
+    /* Saisie rangée avant la v0.15 : paiement par la carte. */
+    twint: value.twint === true,
+
     amount: asNumber(value.amount),
     currency: asString(value.currency),
     subCategoryId: asNumber(value.subCategoryId),
