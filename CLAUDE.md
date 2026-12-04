@@ -10,7 +10,7 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
 ## Contrats
 
 - Contrat métier : `../Backend/docs/mobile-expense-contract.md` (saisies, événements `PWA-MEX_…`, export
-  `mobile/mobile.json`, réel et budget, liaison au mouvement). Lecteur : `src/contracts/mobile.ts`.
+  `mobile/mobile.json`, réel et budget, liaison au mouvement). Lecteur : `src/features/expenses/contracts/mobile.ts`.
 - Contrat multi-environnements : `contracts/MULTI_ENV_CONTRACT.md` (copie ; la canonique est dans
   `../hometools-proxy/contracts/`). Ne jamais la modifier ici sans la modifier d'abord là-bas.
 - Capacité requise : `mobileExpense`. Sans elle, l'app l'indique et ne lit rien. Capacité `receiptRead` (contrat
@@ -31,32 +31,37 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
 
 ## Architecture
 
-- Réseau : uniquement le proxy, via Tailscale (`proxyFetch`, `src/services/proxy/proxyClient.ts`, seul module qui lit
+- Code en modules (choix de Michel, 2026-12-04) : `src/core/` (proxy, environnement, version, maintenance, stockage,
+  utilitaires, composants communs), un dossier par domaine dans `src/features/` (`expenses/` aujourd'hui ;
+  `portfolio/` et `documents/` prévus). Le cœur n'importe jamais un module : un module s'y abonne au démarrage
+  (`features/expenses/expenses.ts` : `onAppParameters`, `holdReloadWhile` de `versionGuard.ts`). Module Expenses :
+  `ExpensesModule.vue` (onglets), `components/`, `contracts/`, `services/`, `views/`.
+- Réseau : uniquement le proxy, via Tailscale (`proxyFetch`, `src/core/services/proxy/proxyClient.ts`, seul module qui lit
   `VITE_PROXY_URL` et envoie `X-Proxy-Key`). L'iPhone doit être déclaré dans `identities` de `environments.json` du proxy.
-- Démarrage : `GET /api/whoami` d'abord (`src/services/environment/`), relance toutes les minutes et au retour au
+- Démarrage : `GET /api/whoami` d'abord (`src/core/services/environment/`), relance toutes les minutes et au retour au
   premier plan. Écran bloquant `AppUnavailable.vue` en cas de refus, de clé absente ou refusée, de contrat incompatible.
 - **Hors ligne** (choix de Michel) : proxy injoignable avec une clé déjà rangée → l'app s'ouvre quand même
   (`appUsable`), sous l'environnement du coffre (`storedEnvId`), avec les dernières données gardées ; bandeau d'état
   dans `App.vue`.
-- Version (mêmes règles que HomeTools, `src/services/version/versionGuard.ts`) : `__APP_VERSION__` comparée à
+- Version (mêmes règles que HomeTools, `src/core/services/version/versionGuard.ts`) : `__APP_VERSION__` comparée à
   `iHomeToolsVersion` de `settings/AppParameters.json` (écrite par myTooling à chaque Deliver ; avec `followUp.warningPercent`, seules clés lues) ;
   contrôle à la connexion, au retour au premier plan et toutes les 5 min (au plus une fois par minute ; HomeTools : 30 et
   5 min, différence voulue par Michel). App plus ancienne :
   bandeau « Reload » (attend la fin d'un envoi, recharge avec `?v=<version>`) / « Later » (30 min). Référence absente
   ou illisible : rien.
 - Maintenance (`settings/appStatus.json`, contrat `../Backend/docs/app-status-contract.md`,
-  `src/services/appStatus/appStatusGuard.ts`) : **pas de blocage** (choix de Michel), bandeau avec le message ; la file
+  `src/core/services/appStatus/appStatusGuard.ts`) : **pas de blocage** (choix de Michel), bandeau avec le message ; la file
   ne part pas pendant la maintenance, envoi dès sa fin. Contrôle toutes les 5 min, toutes les minutes pendant une
   maintenance.
 - Stockage de l'iPhone : `browserStorage.ts`, localStorage préfixé `ht:<envId>:` (`mobile`, `currencies`, `mex.queue`,
   `mex.lastCard`, `owner`, `subCategoryLabels`, `parties`, `budget.period`, `mobile.details`).
-- Données : lecture et écriture par `/api/s3/read` et `/api/s3/write` (`store=data`, `src/services/storage/dataStore.ts`) ;
-  jamais d'accès S3 direct. `mobile/mobile.json` et les devises de `settings/exchangeRates.json` : `src/services/mobile/mobileData.ts`
+- Données : lecture et écriture par `/api/s3/read` et `/api/s3/write` (`store=data`, `src/core/services/storage/dataStore.ts`) ;
+  jamais d'accès S3 direct. `mobile/mobile.json` et les devises de `settings/exchangeRates.json` : `src/features/expenses/services/mobileData.ts`
   (partagés par les onglets, rechargés à la connexion, au retour au premier plan et sur « Refresh » ; `mobile.json` seul,
   sans « Loading… », toutes les 15 secondes tant que l'app est à l'écran et après le succès d'une saisie envoyée).
-  Parties de `settings/parties.json` (commerçant, contrat mobile v0.9, environ 440 Ko, lecteur `src/contracts/parties.ts`,
+  Parties de `settings/parties.json` (commerçant, contrat mobile v0.9, environ 440 Ko, lecteur `src/features/expenses/contracts/parties.ts`,
   copie réduite gardée) : relues seulement à la connexion, sur « Refresh » et après un refus du Mac.
-- Saisies : `src/services/mobile/expenseQueue.ts`. Création, modification et annulation rangées d'abord sur l'iPhone
+- Saisies : `src/features/expenses/services/expenseQueue.ts`. Création, modification et annulation rangées d'abord sur l'iPhone
   (un élément par saisie, action `save` ou `cancel`, `clientUpdatedAt` toujours plus récent), puis envoyées dès que le
   proxy répond : `events/PWA-MEX_<AAAAMMJJHHMMSS>_<id>[_DEL].json` (`MOBILE_EXPENSE_SAVED` ou `MOBILE_EXPENSE_CANCELLED`,
   nom fixé au premier essai ; nouveau fichier pour une version déjà partie) puis `events/control/<eventId>.json`
@@ -67,7 +72,7 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
 - Expenses (`HistoryView.vue`) : intertitres Today, Yesterday, Last week (2 à 7 jours, jour sur la ligne), puis un par
   jour (« Mon 17.11 ») ; sinon heure seule sur la ligne. Aucun filtre (choix de Michel).
 - Détail d'une sous-catégorie (`DetailSheet.vue`) : intertitres par jour en Month (mêmes règles), par mois de
-  référence en Year to date et Year (« November », jour sur la ligne) ; règles communes dans `src/utils/dayGroups.ts`.
+  référence en Year to date et Year (« November », jour sur la ligne) ; règles communes dans `src/core/utils/dayGroups.ts`.
   Pastilles All et « Unconfirmed · n » (nombre de lignes), seulement s'il y a des lignes non confirmées, jamais gardé.
   Pas de filtre par carte : `details.json` ne publie pas la carte (contrat mobile à faire évoluer si besoin).
 - Formulaire commun `ExpenseForm.vue` (Add et modification ; `scope` : `all`, `classification`, `none`). History ouvre
@@ -76,8 +81,8 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   lecture seule. Date du paiement choisie
   dans Add (aujourd'hui par défaut, 60 jours en arrière au plus, heure de l'enregistrement) et modifiable tant que la
   saisie est ouverte ou refusée (même heure) ; l'heure n'est jamais choisie (choix de Michel).
-- Ticket de caisse (contrat multi-environnements 1.9.0, § 5.3, `src/contracts/receipt.ts`,
-  `src/services/receipt/receiptReader.ts`) : « Scan receipt » d'Add (proxy joignable et `receiptRead`), photo prise ou
+- Ticket de caisse (contrat multi-environnements 1.9.0, § 5.3, `src/features/expenses/contracts/receipt.ts`,
+  `src/features/expenses/services/receiptReader.ts`) : « Scan receipt » d'Add (proxy joignable et `receiptRead`), photo prise ou
   choisie, réduite à 1500 px en JPEG, envoyée à `POST /api/receipt/read` (le proxy appelle Haiku 5.5, rien n'est
   gardé). `ExpenseForm.prefill` reprend la carte (payé par TWINT : l'entrée TWINT du propriétaire ; sinon la seule du
   propriétaire dont `cardDigits`, contrat mobile v0.13, est celui du ticket ; aucune ou plusieurs : carte gardée,
@@ -101,7 +106,7 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   Réel plein, non confirmé hachuré, seule la part au-delà du budget en rouge. Écart « N left » / « N over » au budget
   de la vue : vert sous (100 − p) %, orange jusqu'à 100 %, rouge au-delà, rien sans budget ; p =
   `followUp.warningPercent` d'`AppParameters.json` (10 par défaut), lu avec la version, gardé
-  (`followUp.warningPercent`, `src/services/settings/followUpSettings.ts`).
+  (`followUp.warningPercent`, `src/features/expenses/services/followUpSettings.ts`).
   En-tête de période commun : `PeriodHeader.vue`.
 - Hors suivi (contrat mobile v0.10) : cartes et catégories `tracked: false`, dépenses personnelles sans budget ni
   liaison. Add propose les sous-catégories suivies comme la carte choisie (changer de carte efface une sous-catégorie
@@ -140,7 +145,7 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
     une saisie liée, affiché dans Expenses (fait).
 11. Contrat mobile v0.10 : cartes et catégories hors suivi, état `recorded`, section Personal de Follow-up (fait).
 12. Contrat mobile v0.12 : détail d'une sous-catégorie dans Follow-up (toucher une ligne, `DetailSheet.vue`) :
-    lignes de `mobile/details.json` (`src/contracts/details.ts`, `src/services/mobile/mobileDetails.ts`) de la période
+    lignes de `mobile/details.json` (`src/features/expenses/contracts/details.ts`, `src/features/expenses/services/mobileDetails.ts`) de la période
     montrée, dans l'ordre du Mac, commentaire sinon texte de la banque, « Unconfirmed », aucun total. Lu seulement à
     l'ouverture d'un détail, relu si son `generatedAt` diffère de celui de `mobile.json` ; copie gardée hors ligne
     (fait).
@@ -150,6 +155,19 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
     cartes clôturées jamais publiées, rien à faire) (fait).
 14. Lot M4, TWINT (contrat mobile v0.15, Backend fait) : entrée « TWINT » des cartes qui l'ont, `twint` des saisies,
     « TWINT » dans Expenses, capture d'écran TWINT lue par « Scan receipt » → entrée TWINT choisie (fait).
+
+## Étapes prévues (accueil et nouveaux domaines, validé par Michel le 2026-12-04)
+
+1. Code en modules `core/` et `features/expenses/`, sans changement de comportement (fait).
+2. Contrat multi-environnements 1.10.0 (canonique dans `../hometools-proxy`) : capacités de domaine `portfolio`
+   (HomeTools : pages Portfolio et Indicators ; iPhone : tuile Portfolio ; `true` pour Home, `false` pour Fantoine) et
+   `documents` (`true` pour Home et Fantoine), à mettre dans `environments.json` **avant** de livrer le HomeTools qui
+   les lit (absente = `false`).
+3. Écran d'accueil : une tuile par module autorisé par l'environnement et non masqué sur l'iPhone (réglage « Edit »
+   propre à l'iPhone, `ht:<envId>:home`) ; avec plus d'un module, l'app s'ouvre **toujours** sur l'accueil (choix de
+   Michel) et l'en-tête d'un module a une icône Home ; avec un seul module, ni accueil ni icône : l'app s'ouvre sur lui.
+4. Portfolio et Documents en **lecture seule** (choix de Michel), même clé du proxy ; un contrat Backend par domaine
+   (export publié par le Mac, l'iPhone ne calcule rien).
 
 ## Backlog
 

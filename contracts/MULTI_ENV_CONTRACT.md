@@ -1,6 +1,6 @@
 # Contrat multi-environnements HomeTools
 
-**Version : 1.9.0** — 2026-11-28
+**Version : 1.10.1** — 2026-12-04
 **Statut : en vigueur**
 
 Ce document est la référence unique pour tout le refactoring multi-environnements (proxy, scripts AppleScript, PWA/WebApp). En cas de divergence entre le code et ce contrat, c'est le contrat qui fait foi : on corrige le code, ou on fait évoluer le contrat d'abord (voir §0).
@@ -27,7 +27,7 @@ Ce document est la référence unique pour tout le refactoring multi-environneme
 | **Environnement** (`envId`) | Univers de production isolé : données, BdD, buckets, dossiers, événements, diagnostics. Format : `^[a-z][a-z0-9-]{1,31}$`. Valeurs v1 : `hometools`, `fantoine`. |
 | **Appareil** | Machine membre du tailnet, identifiée par son IP Tailscale (`100.x.y.z`). Un appareil appartient à exactement un environnement. |
 | **Propriétaire** (`owner`) | Personne à qui appartient un appareil. Identifiant stable, propre à l'environnement, format `^[a-z][a-z0-9-]{1,29}$`. Plusieurs appareils peuvent avoir le même propriétaire ; il ne change pas quand un appareil est remplacé. |
-| **Serveur** | L'appareil qui héberge proxy, BdD et scripts (airmike). |
+| **Serveur** | L'appareil qui héberge proxy, BdD et scripts. |
 | **Profil** | Description d'un environnement dans `environments.json` (§3). |
 | **Capacité** | Droit fonctionnel booléen attaché à un environnement (§3.4). |
 
@@ -51,7 +51,7 @@ Ce document est la référence unique pour tout le refactoring multi-environneme
 ### 3.1 Emplacement
 
 - Chemin unique, absolu, hors de tout repo et hors de tout dossier synchronisé (Google Drive) :
-  `/Users/Michel/.config/hometools/environments.json`
+  `/Users/<utilisateur>/.config/hometools/environments.json` (`<utilisateur>` : le compte macOS du serveur)
 - Lu par le proxy (qui tourne en root : chemins absolus obligatoires) et par les scripts AppleScript.
 - Validé contre `environments.schema.json` au chargement. Proxy : refuse de démarrer si le fichier est invalide. Scripts : abandon avec `ERR`.
 - Le proxy recharge le fichier quand sa date de modification change ; aucun redémarrage n'est nécessaire pour ajouter un appareil.
@@ -75,7 +75,7 @@ Ce document est la référence unique pour tout le refactoring multi-environneme
               "endpoint": "<URL https>", "awsProfile": "<profil AWS CLI>" },
       "events": {},
       "localArchive": { "root": "<chemin absolu>" },
-      "capabilities": { "localArchive": false, "card24": false, "wineCellar": false, "mobileExpense": false },
+      "capabilities": { "localArchive": false, "card24": false, "wineCellar": false, "mobileExpense": false, "receiptRead": false, "portfolio": false, "documents": false },
       "jobs": ["<nom de job>"]
     }
   }
@@ -107,6 +107,10 @@ Ce document est la référence unique pour tout le refactoring multi-environneme
 | `wineCellar` | Active la cave à vins : page de la PWA, export `wine/cellar.json` par le housekeeping et événements `WIN` (contrat du backend `docs/wine-cellar-contract.md`). |
 | `mobileExpense` | Active la saisie des dépenses depuis l'iPhone : exports `mobile/mobile.json` et `settings/bankingCards.json`, événements `MEX`, case « Mobile » des sous-catégories et cartes dans Master data (contrat du backend `docs/mobile-expense-contract.md`). |
 | `receiptRead` | Autorise `POST /api/receipt/read` (lecture d'un ticket de caisse par l'API Claude, §5.3), depuis tout appareil de l'environnement. |
+| `portfolio` | Active le domaine Portfolio (titres, positions, transactions et données de marché) : pages Portfolio et Indicators de la PWA, tuile Portfolio de l'iPhone. |
+| `documents` | Active le domaine Documents (archives de documents) : page Documents de la PWA et tuile Documents de l'iPhone. Indépendante de `localArchive`, qui reste la copie locale des archives sur le serveur (§6) ; lire les documents dans le magasin `archives` ne demande pas cette capacité. |
+
+Capacités de domaine (`wineCellar`, `portfolio`, `documents`) : elles disent si le domaine est montré par les clients ; le proxy ne refuse aucune route sans elles, les données restant limitées à l'environnement de l'appelant.
 
 ---
 
@@ -143,7 +147,7 @@ Premier appel de la PWA, avant toute autre requête.
   "kind": "ios",
   "isServer": false,
   "owner": "alex",
-  "capabilities": { "localArchive": true, "card24": true, "wineCellar": true, "mobileExpense": true }
+  "capabilities": { "localArchive": true, "card24": true, "wineCellar": true, "mobileExpense": true, "receiptRead": true, "portfolio": true, "documents": true }
 }
 ```
 
@@ -198,8 +202,8 @@ Un 502 ou un 503 **sans** corps au format du contrat vient de la passerelle (pro
 
 ## 6. Stockage S3
 
-- Les buckets existants `hometools-prod` et `archives-prod` restent ceux de `hometools`, sans préfixe et sans migration de données.
-- Chaque nouvel environnement reçoit ses propres buckets (ex. `fantoine-prod`, `fantoine-archives`), sous réserve de disponibilité des noms chez Hetzner.
+- Les deux buckets existants avant le contrat (données et archives) restent ceux de `hometools`, sans préfixe et sans migration de données.
+- Chaque nouvel environnement reçoit ses propres buckets (ex. `<envId>-data`, `<envId>-archives`), sous réserve de disponibilité des noms chez Hetzner.
 - **Référence des archives** : le magasin `archives` (`s3.archivesBucket`, préfixe `s3.prefix`) est la référence des documents archivés de chaque environnement. `localArchive.root`, quand il existe, en est une copie locale sur le serveur. Elle sert à la lecture rapide (`/api/local/read`) et à l'ouverture native (`/api/local/open`). Un environnement sans `localArchive` (ex. `fantoine`) n'a que le magasin `archives`.
   - **Écritures** : tout ajout, déplacement (classement) ou suppression d'un document se fait d'abord dans le magasin `archives`, puis dans la copie locale par le même traitement. Un échec dans le magasin annule l'opération ; un échec sur la copie locale n'est qu'un avertissement, rattrapé par la copie de nuit.
   - **Noms** : les clés du magasin sont en Unicode NFC. Les anciennes clés décomposées (NFD) de `hometools` ont été renommées en NFC le 2026-11-19. La réconciliation signale toute clé qui ne serait pas en NFC. Le proxy essaie toujours les deux formes (§5.3).
@@ -282,7 +286,7 @@ Script bibliothèque unique, chargé par `load script`. Handlers minimaux :
 | **P0** | Contrat publié dans les 3 repos ; `environments.json` créé avec `hometools` seul | Fichier valide contre le schéma |
 | **P1** | Proxy conforme (§4, §5, §6) | `hometools` strictement inchangé ; appareil inconnu refusé (403) |
 | **P2** | Scripts conformes (§9) | Nuit Housekeeping identique à l'existant |
-| **P3** | PWA/WebApp conformes (§10) | Mac et iPad de Michel identiques à l'existant ; libellé affiché |
+| **P3** | PWA/WebApp conformes (§10) | Mac et iPad de `hometools` identiques à l'existant ; libellé affiché |
 | **P4** | Création de `fantoine` : buckets, schéma, utilisateur MySQL, dossiers, appareils déclarés | Isolation vérifiée dans les deux sens |
 
 Chaque phase est testée et validée avant d'entamer la suivante.
@@ -313,3 +317,5 @@ Chaque phase est testée et validée avant d'entamer la suivante.
 | 1.8.1 | 2026-11-27 | §6 : au classement, une copie locale modifiée sur le serveur (taille différente) est envoyée dans le magasin, l'ancienne version dans la corbeille. Publié en PATCH : aucun changement d'interface pour le proxy et la PWA |
 | 1.8.2 | 2026-11-28 | §6 : l'étape de nuit de la copie locale renvoie aussi dans le magasin une copie locale modifiée après le classement (taille différente, plus récente que l'objet), l'ancienne version dans la corbeille. Publié en PATCH : aucun changement d'interface pour le proxy et la PWA |
 | 1.9.0 | 2026-11-28 | §3.4 : capacité `receiptRead`, `false` par défaut ; §5.3 : `POST /api/receipt/read` (ticket de caisse lu par l'API Claude, rien n'est conservé) ; §5.4 : codes `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA`, `UPSTREAM_ERROR`, `RECEIPT_UNAVAILABLE` ; §7 : `ANTHROPIC_API_KEY` facultative ; schéma et exemple complétés. Évolution MINOR : nouvel endpoint, nouvelle capacité à `false` par défaut, nouveaux codes ; aucun comportement existant ne change |
+| 1.10.0 | 2026-12-04 | §3.4 : capacités `portfolio` (pages Portfolio et Indicators, tuile Portfolio) et `documents`, `false` par défaut, et règle des capacités de domaine (aucun refus côté proxy) ; §3.2 et §5.2 : exemples complétés (y compris `receiptRead`, omis en 1.9.0) ; schéma et exemple complétés. Évolution MINOR : nouvelles capacités avec défaut `false`, aucun comportement existant ne change |
+| 1.10.1 | 2026-12-04 | §1, §3.1, §6, §11 et exemple : noms réels (appareils, chemins, buckets, personne) remplacés par des valeurs fictives ou génériques, le contrat étant recopié dans des repos publics. Rectificatif publié en PATCH : aucune règle ni interface ne change |

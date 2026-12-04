@@ -1,20 +1,14 @@
 <script setup lang="ts">
-import {
-  computed,
-  ref,
-  type Component,
-} from "vue";
+import { computed } from "vue";
 
 import homeIcon from "@/assets/icons/home.png";
 
-import AppUnavailable from "@/components/AppUnavailable.vue";
-import AddView from "@/views/AddView.vue";
-import BudgetView from "@/views/BudgetView.vue";
-import HistoryView from "@/views/HistoryView.vue";
+import AppUnavailable from "@/core/components/AppUnavailable.vue";
+import ExpensesModule from "@/features/expenses/ExpensesModule.vue";
 
-import { maintenance } from "@/services/appStatus/appStatusGuard";
+import { maintenance } from "@/core/services/appStatus/appStatusGuard";
 
-import { environmentChecking } from "@/services/environment/environmentGuard";
+import { environmentChecking } from "@/core/services/environment/environmentGuard";
 
 import {
   appUsable,
@@ -22,52 +16,38 @@ import {
   environmentBlock,
   hasCapability,
   storedEnvId,
-} from "@/services/environment/environmentState";
+} from "@/core/services/environment/environmentState";
 
 import {
   queue,
   sendError,
-} from "@/services/mobile/expenseQueue";
+} from "@/features/expenses/services/expenseQueue";
 
 import {
   mobileError,
   mobileLoading,
   refreshMobileData,
-} from "@/services/mobile/mobileData";
+} from "@/features/expenses/services/mobileData";
 
 import {
   availableVersion,
   declineVersion,
   reloadApp,
   reloading,
-} from "@/services/version/versionGuard";
+} from "@/core/services/version/versionGuard";
 
 /* =========================
    Cadre de l'app
 
    En-tête (environnement, version, « Refresh »), bandeau
    d'état (connexion, maintenance, file), bandeau de nouvelle
-   version (« Reload », « Later »), onglet courant,
-   barre d'onglets en bas (Add, Follow-up, Expenses).
+   version (« Reload », « Later »), puis le module Expenses
+   (ExpensesModule.vue : onglets et barre d'onglets).
 
    Les écrans s'ouvrent dès que l'environnement est connu,
    par whoami ou, hors ligne, par le coffre de la clé
    (appUsable) ; sinon « Connecting… » ou AppUnavailable.
 ========================= */
-
-type Tab = "add" | "budget" | "history";
-
-const tabs: { value: Tab; label: string; view: Component }[] = [
-  { value: "add", label: "Add", view: AddView },
-  { value: "budget", label: "Follow-up", view: BudgetView },
-  { value: "history", label: "Expenses", view: HistoryView },
-];
-
-const tab =
-  ref<Tab>("add");
-
-const currentView =
-  computed(() => tabs.find(item => item.value === tab.value)!.view);
 
 /* Capacité connue par whoami ; hors ligne, on s'en tient aux données gardées. */
 const disabled =
@@ -238,36 +218,7 @@ const version =
       </button>
     </div>
 
-    <main class="content">
-      <p
-        v-if="disabled"
-        class="state"
-      >
-        Mobile expenses are not enabled for this environment.
-      </p>
-
-      <component
-        :is="currentView"
-        v-else
-      />
-    </main>
-
-    <nav
-      class="tab-bar"
-      aria-label="Sections"
-    >
-      <button
-        v-for="item in tabs"
-        :key="item.value"
-        type="button"
-        class="tab"
-        :class="{ active: item.value === tab }"
-        :aria-current="item.value === tab ? 'page' : undefined"
-        @click="tab = item.value"
-      >
-        {{ item.label }}
-      </button>
-    </nav>
+    <ExpensesModule />
   </div>
 
   <p
@@ -376,56 +327,11 @@ const version =
   min-height: 36px;
 }
 
-.content {
-  flex: 1;
-  min-height: 0;
-
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.state,
 .connecting {
   margin: 0;
-  padding: 2rem var(--gutter);
+  padding: calc(var(--safe-top) + 2rem) var(--gutter) 2rem;
 
   color: var(--text-soft);
   text-align: center;
-}
-
-.connecting {
-  padding-top: calc(var(--safe-top) + 2rem);
-}
-
-.tab-bar {
-  flex: none;
-
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-
-  padding: 6px 8px calc(var(--safe-bottom) + 6px);
-
-  border-top: 1px solid var(--border);
-
-  background: var(--surface);
-}
-
-.tab {
-  min-height: 48px;
-
-  border: none;
-  border-radius: 12px;
-
-  background: transparent;
-  color: var(--text-soft);
-
-  font-weight: 600;
-
-  cursor: pointer;
-}
-
-.tab.active {
-  background: var(--primary-soft);
-  color: var(--primary);
 }
 </style>
