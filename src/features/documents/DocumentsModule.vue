@@ -92,7 +92,8 @@ const query =
   ref("");
 
 /*
-  Règle de HomeTools (useArchiveFilters.ts) : dans le dossier
+  Contrat documents 2.1, § 5.3 (même règle que HomeTools,
+  useArchiveFilters.ts) : dans le dossier
   Bills (libellé), sans tag choisi, les documents de ce tag
   sont cachés.
 */

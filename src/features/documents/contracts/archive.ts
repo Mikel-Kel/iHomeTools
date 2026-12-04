@@ -10,8 +10,8 @@ import {
 /* =========================
    Fichiers d'archive (lecture seule)
 
-   Contrat : ../Backend/docs/documents-contract.md, version 2
-   (§ 2, § 3, § 6) : mêmes fichiers que la page Documents de
+   Contrat : ../Backend/docs/documents-contract.md, version 2.1
+   (§ 2, § 3, § 6, § 7) : mêmes fichiers que la page Documents de
    HomeTools (lecteur ../HomeTools/src/contracts/archive.ts,
    repris ici sans « A Classer » ni QR-facture, avec size).
    L'iPhone ne lit pas archive/toFile.json.
@@ -43,8 +43,12 @@ function objects(
      { "updatedAt": "…", "totalCount": 120,
        "toFile": { "count": 3 },
        "years": [2026, 2025, …],
-       "foldersUpdated": ["2026", "toFile"] }
+       "foldersUpdated": ["2026", "toFile"],
+       "yearsUpdatedAt": { "2026": "…", "2025": "…" } }
 
+   yearsUpdatedAt (version 2.1) : updatedAt du fichier de
+   chaque année ; règle de lecture sûre (relire chaque année
+   dont la date a changé). null : index plus ancien, règle de
    foldersUpdated : fichiers réécrits par le dernier
    classement ou la dernière suppression (années et
    « toFile », ignoré ici) ; absent ou vide = tout relire.
@@ -54,6 +58,7 @@ export interface ArchiveIndex {
   updatedAt: string | null;
   years: string[];
   foldersUpdated: string[];
+  yearsUpdatedAt: Record<string, string> | null;
 }
 
 export function readArchiveIndex(
@@ -76,7 +81,25 @@ export function readArchiveIndex(
       asArray(index?.foldersUpdated)
         .map(folder => asString(folder))
         .filter(Boolean),
+
+    yearsUpdatedAt:
+      readYearsUpdatedAt(index?.yearsUpdatedAt),
   };
+}
+
+function readYearsUpdatedAt(
+  value: unknown
+): Record<string, string> | null {
+  const dates =
+    asObject(value);
+
+  return dates
+    ? Object.fromEntries(
+        Object.entries(dates)
+          .map(([year, date]) => [year, asString(date)] as const)
+          .filter(([, date]) => date !== "")
+      )
+    : null;
 }
 
 /* =========================

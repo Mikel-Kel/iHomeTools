@@ -42,6 +42,7 @@ import {
   archiveYearFile,
   readArchiveIndex,
   readArchiveYear,
+  type ArchiveIndex,
   type ArchiveItem,
 } from "@/features/documents/contracts/archive";
 
@@ -64,7 +65,7 @@ import {
 /* =========================
    Documents publiés par le Mac (source unique)
 
-   Mêmes fichiers que HomeTools (contrat documents 2, § 7) :
+   Mêmes fichiers que HomeTools (contrat documents 2.1, § 7) :
    archive/index.json, puis les fichiers d'année
    (archive/<année>.json, environ 2,6 Mo en tout dans Home) ;
    tags de settings/documentTags.json, sous-dossiers de
@@ -76,10 +77,13 @@ import {
    quand le module est à l'écran (pas à la connexion :
    fichiers lourds) : à sa première ouverture, puis à chaque
    retour si la dernière lecture date de plus de 30 minutes.
-   index.json d'abord ; s'il a un autre updatedAt, relecture
-   des années de foldersUpdated (« toFile » ignoré), ou de
-   toutes s'il est absent ou vide (export de nuit) ; une année
-   pas encore gardée est toujours lue. « Refresh » relit tout.
+   index.json d'abord, puis chaque année dont la date
+   (yearsUpdatedAt) diffère de celle de la copie, et toute
+   année pas encore gardée ; les années absentes de years sont
+   oubliées. Index sans yearsUpdatedAt (plus ancien) : s'il a
+   un autre updatedAt, années de foldersUpdated (« toFile »
+   ignoré), ou toutes s'il est absent ou vide. « Refresh »
+   relit tout.
    Une année manquante ou illisible : rien n'est changé, tout
    est retenté à la lecture suivante.
 
@@ -110,6 +114,7 @@ const PARALLEL_READS = 4;
 interface ArchiveCopy {
   index: unknown;
   updatedAt: string | null;
+  yearsUpdatedAt: Record<string, string> | null;
   years: Record<string, unknown>;
 }
 
@@ -188,9 +193,13 @@ function readCopy(
     throw new ContractError(DOCUMENTS_CACHE, "invalid copy");
   }
 
+  const index =
+    readArchiveIndex(stored.index);
+
   return {
     index: stored.index,
-    updatedAt: readArchiveIndex(stored.index).updatedAt,
+    updatedAt: index.updatedAt,
+    yearsUpdatedAt: index.yearsUpdatedAt,
     years,
   };
 }
@@ -232,13 +241,18 @@ function restoreCache(): Promise<void> {
   return restored;
 }
 
-/* Années à lire : toutes, ou celles republiées et celles pas encore gardées. */
+/* Années à lire : toutes, ou celles qui ont changé et celles pas encore gardées. */
 function yearsToRead(
-  years: string[],
-  updatedAt: string | null,
-  foldersUpdated: string[],
+  index: ArchiveIndex,
   all: boolean
 ): string[] {
+  const {
+    years,
+    updatedAt,
+    foldersUpdated,
+    yearsUpdatedAt,
+  } = index;
+
   if (all || !copy) {
     return years;
   }
@@ -248,6 +262,13 @@ function yearsToRead(
 
   const missing =
     years.filter(year => !(year in kept));
+
+  if (yearsUpdatedAt) {
+    const keptDates =
+      copy.yearsUpdatedAt ?? {};
+
+    return years.filter(year => missing.includes(year) || yearsUpdatedAt[year] !== keptDates[year]);
+  }
 
   if (updatedAt === copy.updatedAt) {
     return missing;
@@ -327,7 +348,7 @@ async function loadDocuments(
         readArchiveIndex(indexRaw);
 
       const toRead =
-        yearsToRead(index.years, index.updatedAt, index.foldersUpdated, all);
+        yearsToRead(index, all);
 
       if (toRead.length || index.updatedAt !== copy?.updatedAt) {
         const read =
@@ -341,7 +362,7 @@ async function loadDocuments(
             index.years.map(year => [year, read[year] ?? kept[year]])
           );
 
-        show({ index: indexRaw, updatedAt: index.updatedAt, years });
+        show({ index: indexRaw, updatedAt: index.updatedAt, yearsUpdatedAt: index.yearsUpdatedAt, years });
 
         void writeStoredLarge(DOCUMENTS_CACHE, { index: indexRaw, years });
       }

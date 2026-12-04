@@ -116,17 +116,18 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   7 jours avant le jour de publication (seuil de l'iPhone, le Mac n'en a pas). Aucun total calculé par l'iPhone.
 - Module Documents (`src/features/documents/`, capacité `documents`, **lecture seule**, aucun événement `TOC`) :
   **source unique avec HomeTools** (choix de Michel) : `archive/index.json` et `archive/<année>.json` (contrat
-  `../Backend/docs/documents-contract.md` v2, lecteur `contracts/archive.ts` repris de HomeTools, sans « A Classer », avec
+  `../Backend/docs/documents-contract.md` 2.1, lecteur `contracts/archive.ts` repris de HomeTools, sans « A Classer », avec
   `size`, `physicalName` ramené en NFC), tags de `settings/documentTags.json` (`contracts/documentTags.ts`, repris de
   HomeTools), parties par le service commun. Lus seulement quand le module est à l'écran (première ouverture, puis
-  au plus toutes les 30 min, retour au premier plan, reconnexion) : `index.json`, puis, s'il a changé, les années de
-  `foldersUpdated` (toutes s'il est vide, environ 2,6 Mo) ; « Refresh » relit tout. Copie dans IndexedDB
+  au plus toutes les 30 min, retour au premier plan, reconnexion) : `index.json`, puis chaque année dont la date
+  (`yearsUpdatedAt`, contrat 2.1) diffère de la copie et toute année pas encore gardée (index plus ancien :
+  `foldersUpdated`, toutes s'il est vide) ; « Refresh » relit tout (environ 2,6 Mo). Copie dans IndexedDB
   (`src/core/services/environment/largeStorage.ts`, clé `ht:<envId>:documents` : index et années tels que publiés). `DocumentsModule.vue` : un champ de
   recherche (tous les mots, sans casse ni accents : partie, textes, dossier, date, montant) et filtres (choix de Michel, jamais
   gardés) : pastilles des dossiers de base (`archiveFolders` d'`AppParameters.json`, comme HomeTools, sans « A Classer »,
   reçus avec la version : `services/archiveFolders.ts`, `ht:<envId>:documents.folders`) et tags en petits carrés de leur
   couleur seuls (libellé montré 1,5 s au toucher), avec les règles de HomeTools (`useArchiveFilters.ts`) : plusieurs
-  tags (au moins un), dossier Bills choisi → tags remis à zéro et, sans tag choisi, documents du tag 7 cachés. Sur une
+  tags (au moins un), dossier Bills choisi → tags remis à zéro et, sans tag choisi, documents du tag 7 cachés (contrat documents 2.1, § 5.3). Sur une
   ligne avec flèches ‹ › (`components/ChipStrip.vue`, « All » en premier) : dates de paiement de Bills (`dtaDate`, la plus récente d'abord, la
   prochaine à venir choisie d'avance, sinon la dernière) et sous-dossiers de Various et Tourism
   (`settings/variousFolders.json`, `tourismFolders.json`, lecteur `contracts/archiveSubFolders.ts` repris de HomeTools,
@@ -209,7 +210,7 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
    (export publié par le Mac, l'iPhone ne calcule rien). Portfolio : `portfolio.json` tel quel, contrat portfolio
    1.2 (sous-totaux par type publiés par le Mac) (fait). Documents : contrat documents 1 (export dédié,
    fait), puis contrat documents 2, source unique avec HomeTools (fichiers d'archive d'origine, `size` ajouté) (fait ;
-   dire au Backend quand cette version est livrée : il retire alors `archive/documents.json` et son script).
+   `archive/documents.json` retiré par le Backend), puis 2.1 : `yearsUpdatedAt` dans `index.json` (fait).
 
 ## Backlog
 
