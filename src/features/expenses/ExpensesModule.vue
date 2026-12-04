@@ -5,11 +5,6 @@ import {
   type Component,
 } from "vue";
 
-import {
-  environment,
-  hasCapability,
-} from "@/core/services/environment/environmentState";
-
 import AddView from "@/features/expenses/views/AddView.vue";
 import BudgetView from "@/features/expenses/views/BudgetView.vue";
 import HistoryView from "@/features/expenses/views/HistoryView.vue";
@@ -19,9 +14,8 @@ import HistoryView from "@/features/expenses/views/HistoryView.vue";
 
    Onglet courant et barre d'onglets en bas (Add,
    Follow-up, Expenses), sous l'en-tête et les bandeaux
-   d'App.vue. Capacité mobileExpense absente (connue par
-   whoami ; hors ligne, on s'en tient aux données gardées) :
-   message à la place de l'onglet.
+   d'App.vue, qui ne l'ouvre qu'avec la capacité
+   mobileExpense (src/shell/modules.ts).
 ========================= */
 
 type Tab = "add" | "budget" | "history";
@@ -37,28 +31,12 @@ const tab =
 
 const currentView =
   computed(() => tabs.find(item => item.value === tab.value)!.view);
-
-const disabled =
-  computed(() =>
-    environment.value !== null &&
-    !hasCapability("mobileExpense")
-  );
 </script>
 
 <template>
   <div class="module">
     <main class="content">
-      <p
-        v-if="disabled"
-        class="state"
-      >
-        Mobile expenses are not enabled for this environment.
-      </p>
-
-      <component
-        :is="currentView"
-        v-else
-      />
+      <component :is="currentView" />
     </main>
 
     <nav
@@ -96,14 +74,6 @@ const disabled =
 
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-
-.state {
-  margin: 0;
-  padding: 2rem var(--gutter);
-
-  color: var(--text-soft);
-  text-align: center;
 }
 
 .tab-bar {

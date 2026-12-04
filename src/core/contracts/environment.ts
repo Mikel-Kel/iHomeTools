@@ -17,7 +17,7 @@ import {
 
 /* Version du contrat implémentée par l'app. */
 export const CONTRACT_VERSION =
-  "1.9.0";
+  "1.10.1";
 
 export const WHOAMI_PATH =
   "/api/whoami";
@@ -54,6 +54,10 @@ export interface Capabilities {
 
   /* Lecture d'un ticket de caisse par le proxy (depuis 1.9.0, §5.3). */
   receiptRead: boolean;
+
+  /* Domaines Portfolio et Documents (depuis 1.10.0) : montrés ou non par les clients. */
+  portfolio: boolean;
+  documents: boolean;
 }
 
 export interface EnvironmentInfo {
@@ -154,6 +158,12 @@ export function readWhoami(
 
       receiptRead:
         asBoolean(capabilities?.receiptRead),
+
+      portfolio:
+        asBoolean(capabilities?.portfolio),
+
+      documents:
+        asBoolean(capabilities?.documents),
     },
   };
 }

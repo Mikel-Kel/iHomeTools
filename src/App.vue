@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import {
+  computed,
+  ref,
+} from "vue";
 
 import homeIcon from "@/assets/icons/home.png";
 
 import AppUnavailable from "@/core/components/AppUnavailable.vue";
-import ExpensesModule from "@/features/expenses/ExpensesModule.vue";
 
 import { maintenance } from "@/core/services/appStatus/appStatusGuard";
 
@@ -14,7 +16,6 @@ import {
   appUsable,
   environment,
   environmentBlock,
-  hasCapability,
   storedEnvId,
 } from "@/core/services/environment/environmentState";
 
@@ -23,11 +24,7 @@ import {
   sendError,
 } from "@/features/expenses/services/expenseQueue";
 
-import {
-  mobileError,
-  mobileLoading,
-  refreshMobileData,
-} from "@/features/expenses/services/mobileData";
+import { mobileError } from "@/features/expenses/services/mobileData";
 
 import {
   availableVersion,
@@ -36,25 +33,63 @@ import {
   reloading,
 } from "@/core/services/version/versionGuard";
 
+import HomeScreen from "@/shell/HomeScreen.vue";
+
+import {
+  availableModules,
+  type AppModule,
+} from "@/shell/modules";
+
 /* =========================
    Cadre de l'app
 
    En-tête (environnement, version, « Refresh »), bandeau
    d'état (connexion, maintenance, file), bandeau de nouvelle
-   version (« Reload », « Later »), puis le module Expenses
-   (ExpensesModule.vue : onglets et barre d'onglets).
+   version (« Reload », « Later »), puis l'écran d'accueil ou
+   un module (src/shell/modules.ts).
+
+   Accueil seulement avec plus d'un module autorisé : l'app
+   s'ouvre toujours dessus (choix de Michel) et l'icône de
+   l'en-tête y ramène depuis un module. Avec un seul module,
+   ni accueil ni retour : l'app s'ouvre sur lui. Un module
+   ouvert garde son état (onglet, saisie en cours) jusqu'au
+   prochain lancement.
 
    Les écrans s'ouvrent dès que l'environnement est connu,
    par whoami ou, hors ligne, par le coffre de la clé
    (appUsable) ; sinon « Connecting… » ou AppUnavailable.
 ========================= */
 
-/* Capacité connue par whoami ; hors ligne, on s'en tient aux données gardées. */
-const disabled =
-  computed(() =>
-    environment.value !== null &&
-    !hasCapability("mobileExpense")
+const homeEnabled =
+  computed(() => availableModules.value.length > 1);
+
+/* Module ouvert depuis l'accueil ; null : accueil. */
+const openedId =
+  ref<string | null>(null);
+
+const currentModule =
+  computed<AppModule | null>(() =>
+    homeEnabled.value
+      ? availableModules.value.find(module => module.id === openedId.value) ?? null
+      : availableModules.value[0] ?? null
   );
+
+const title =
+  computed(() =>
+    homeEnabled.value && currentModule.value
+      ? currentModule.value.label
+      : "iHomeTools"
+  );
+
+function openModule(
+  module: AppModule
+) {
+  openedId.value = module.id;
+}
+
+function goHome() {
+  openedId.value = null;
+}
 
 const waiting =
   computed(() =>
@@ -155,7 +190,24 @@ const version =
     class="shell"
   >
     <header class="app-header">
+      <button
+        v-if="homeEnabled && currentModule"
+        type="button"
+        class="app-icon home-button"
+        aria-label="Home"
+        @click="goHome"
+      >
+        <img
+          :src="homeIcon"
+          width="48"
+          height="48"
+          alt=""
+          draggable="false"
+        >
+      </button>
+
       <img
+        v-else
         class="app-icon"
         :src="homeIcon"
         width="48"
@@ -165,19 +217,19 @@ const version =
       >
 
       <div class="title">
-        <h1>iHomeTools</h1>
+        <h1>{{ title }}</h1>
 
         <span class="subtitle">{{ envLabel }} · v{{ version }}</span>
       </div>
 
       <button
-        v-if="environment && !disabled"
+        v-if="environment && currentModule?.refresh"
         type="button"
         class="button"
-        :disabled="mobileLoading"
-        @click="refreshMobileData"
+        :disabled="currentModule.refresh.loading()"
+        @click="currentModule.refresh.run()"
       >
-        {{ mobileLoading ? "Loading…" : "Refresh" }}
+        {{ currentModule.refresh.loading() ? "Loading…" : "Refresh" }}
       </button>
     </header>
 
@@ -218,7 +270,25 @@ const version =
       </button>
     </div>
 
-    <ExpensesModule />
+    <p
+      v-if="!availableModules.length"
+      class="state"
+    >
+      Nothing is enabled for this iPhone in this environment.
+    </p>
+
+    <KeepAlive v-else>
+      <component
+        :is="currentModule.view"
+        v-if="currentModule"
+        :key="currentModule.id"
+      />
+
+      <HomeScreen
+        v-else
+        @open="openModule"
+      />
+    </KeepAlive>
   </div>
 
   <p
@@ -264,6 +334,25 @@ const version =
   flex: none;
 
   user-select: none;
+}
+
+/* Icône de l'app, bouton de retour à l'accueil dans un module. */
+.home-button {
+  padding: 0;
+
+  border: none;
+
+  background: transparent;
+
+  cursor: pointer;
+}
+
+.home-button:active {
+  opacity: 0.6;
+}
+
+.home-button img {
+  display: block;
 }
 
 /* Titre à gauche, à côté de l'icône ; Refresh poussé à droite. */
@@ -325,6 +414,14 @@ const version =
 
 .banner.version .button {
   min-height: 36px;
+}
+
+.state {
+  margin: 0;
+  padding: 2rem var(--gutter);
+
+  color: var(--text-soft);
+  text-align: center;
 }
 
 .connecting {

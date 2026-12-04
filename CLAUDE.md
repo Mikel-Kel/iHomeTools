@@ -36,6 +36,12 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   `portfolio/` et `documents/` prévus). Le cœur n'importe jamais un module : un module s'y abonne au démarrage
   (`features/expenses/expenses.ts` : `onAppParameters`, `holdReloadWhile` de `versionGuard.ts`). Module Expenses :
   `ExpensesModule.vue` (onglets), `components/`, `contracts/`, `services/`, `views/`.
+- Accueil (`src/shell/`) : registre des modules (`modules.ts` : libellé, icône, capacité, écran chargé à la demande,
+  « Refresh » éventuel ; modules autorisés gardés pour l'usage hors ligne, `ht:<envId>:modules`, Expenses seul par
+  défaut), réglage de l'iPhone (`homeSettings.ts`, `ht:<envId>:home` : ordre et tuiles masquées, au moins une
+  montrée), `HomeScreen.vue` (tuiles, « Edit » : case et ↑ ↓). Plus d'un module autorisé : l'app s'ouvre toujours
+  sur l'accueil (choix de Michel), titre de l'en-tête = module, l'icône de l'en-tête ramène à l'accueil, module gardé
+  ouvert en mémoire (`KeepAlive`). Un seul : ni accueil ni retour. Aucun : message.
 - Réseau : uniquement le proxy, via Tailscale (`proxyFetch`, `src/core/services/proxy/proxyClient.ts`, seul module qui lit
   `VITE_PROXY_URL` et envoie `X-Proxy-Key`). L'iPhone doit être déclaré dans `identities` de `environments.json` du proxy.
 - Démarrage : `GET /api/whoami` d'abord (`src/core/services/environment/`), relance toutes les minutes et au retour au
@@ -54,7 +60,7 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   ne part pas pendant la maintenance, envoi dès sa fin. Contrôle toutes les 5 min, toutes les minutes pendant une
   maintenance.
 - Stockage de l'iPhone : `browserStorage.ts`, localStorage préfixé `ht:<envId>:` (`mobile`, `currencies`, `mex.queue`,
-  `mex.lastCard`, `owner`, `subCategoryLabels`, `parties`, `budget.period`, `mobile.details`).
+  `mex.lastCard`, `owner`, `subCategoryLabels`, `parties`, `budget.period`, `mobile.details`, `modules`, `home`).
 - Données : lecture et écriture par `/api/s3/read` et `/api/s3/write` (`store=data`, `src/core/services/storage/dataStore.ts`) ;
   jamais d'accès S3 direct. `mobile/mobile.json` et les devises de `settings/exchangeRates.json` : `src/features/expenses/services/mobileData.ts`
   (partagés par les onglets, rechargés à la connexion, au retour au premier plan et sur « Refresh » ; `mobile.json` seul,
@@ -95,7 +101,7 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   garde le `cardId` de la carte avec `twint: true` (absent = `false`, file d'attente comprise) ; le Mac la lie à un
   débit TWINT du compte. Libellé « TWINT », « TWINT · <carte> » si le propriétaire en a plusieurs (`paymentLabel`,
   `mobileData.ts`) ; dernier moyen retenu `mex.lastCard` = `{ cardId, twint }` (ancien numéro seul accepté).
-- Écrans : barre d'onglets en bas (`App.vue`, sans routeur) : Add (`AddView.vue`), Follow-up
+- Écrans du module Expenses : barre d'onglets en bas (`ExpensesModule.vue`, sans routeur) : Add (`AddView.vue`), Follow-up
   (`BudgetView.vue`), Expenses (`HistoryView.vue`) ; noms internes Budget et History dans le code.
 - Le Mac calcule tout (réel, budget, non confirmé) : l'app ne fait aucun total ni agrégat. Seule exception (choix de
   Michel) : l'écart d'une ligne de Follow-up, budget − (réel + non confirmé).
@@ -159,11 +165,11 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
 ## Étapes prévues (accueil et nouveaux domaines, validé par Michel le 2026-12-04)
 
 1. Code en modules `core/` et `features/expenses/`, sans changement de comportement (fait).
-2. Contrat multi-environnements 1.10.0 (canonique dans `../hometools-proxy`) : capacités de domaine `portfolio`
+2. Contrat multi-environnements 1.10.0 (proxy fait ; lecteur iPhone à 1.10.1, fait) : capacités de domaine `portfolio`
    (HomeTools : pages Portfolio et Indicators ; iPhone : tuile Portfolio ; `true` pour Home, `false` pour Fantoine) et
    `documents` (`true` pour Home et Fantoine), à mettre dans `environments.json` **avant** de livrer le HomeTools qui
    les lit (absente = `false`).
-3. Écran d'accueil : une tuile par module autorisé par l'environnement et non masqué sur l'iPhone (réglage « Edit »
+3. Écran d'accueil (fait ; invisible tant qu'Expenses est le seul module) : une tuile par module autorisé par l'environnement et non masqué sur l'iPhone (réglage « Edit »
    propre à l'iPhone, `ht:<envId>:home`) ; avec plus d'un module, l'app s'ouvre **toujours** sur l'accueil (choix de
    Michel) et l'en-tête d'un module a une icône Home ; avec un seul module, ni accueil ni icône : l'app s'ouvre sur lui.
 4. Portfolio et Documents en **lecture seule** (choix de Michel), même clé du proxy ; un contrat Backend par domaine
