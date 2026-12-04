@@ -10,6 +10,7 @@ import { startVersionWatch } from "@/core/services/version/versionGuard";
 import { log } from "@/core/utils/logger";
 import { startExpenses } from "@/features/expenses/expenses";
 import { startPortfolio } from "@/features/portfolio/portfolio";
+import { startDocuments } from "@/features/documents/documents";
 import { startHomeSettings } from "@/shell/homeSettings";
 import { startModulesWatch } from "@/shell/modules";
 
@@ -41,6 +42,7 @@ startModulesWatch();
 startHomeSettings();
 startExpenses();
 startPortfolio();
+startDocuments();
 startAppStatusWatch();
 startVersionWatch();
 startEnvironmentWatch();

@@ -60,7 +60,8 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   ne part pas pendant la maintenance, envoi dès sa fin. Contrôle toutes les 5 min, toutes les minutes pendant une
   maintenance.
 - Stockage de l'iPhone : `browserStorage.ts`, localStorage préfixé `ht:<envId>:` (`mobile`, `currencies`, `mex.queue`,
-  `mex.lastCard`, `owner`, `subCategoryLabels`, `parties`, `budget.period`, `mobile.details`, `modules`, `home`, `portfolio`).
+  `mex.lastCard`, `owner`, `subCategoryLabels`, `parties`, `budget.period`, `mobile.details`, `modules`, `home`, `portfolio`) ; IndexedDB (`largeStorage.ts`, même préfixe) :
+  `documents`.
 - Données : lecture et écriture par `/api/s3/read` et `/api/s3/write` (`store=data`, `src/core/services/storage/dataStore.ts`) ;
   jamais d'accès S3 direct. `mobile/mobile.json` et les devises de `settings/exchangeRates.json` : `src/features/expenses/services/mobileData.ts`
   (partagés par les onglets, rechargés à la connexion, au retour au premier plan et sur « Refresh » ; `mobile.json` seul,
@@ -111,6 +112,15 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   existe, titres sans type connu sous « Other »), liquidités, positions soldées ; `PositionSheet.vue` (détail, part par
   dépositaire). Avertissements : leur nombre seulement, détail dans HomeTools (choix de Michel). Montré en entier sur chaque iPhone (portefeuille du ménage). Cours ou change « late » : date plus de
   7 jours avant le jour de publication (seuil de l'iPhone, le Mac n'en a pas). Aucun total calculé par l'iPhone.
+- Module Documents (`src/features/documents/`, capacité `documents`, **lecture seule**, aucun événement `TOC`) :
+  `archive/documents.json` (contrat `../Backend/docs/documents-contract.md` v1, lecteur `contracts/documents.ts`,
+  colonnes lues par leur nom), environ 1,6 Mo : lu seulement quand le module est à l'écran (première ouverture, puis
+  au plus toutes les 30 min, retour au premier plan, reconnexion) et sur « Refresh », copie dans IndexedDB
+  (`src/core/services/environment/largeStorage.ts`, clé `ht:<envId>:documents`). `DocumentsModule.vue` : un champ de
+  recherche (tous les mots, sans casse ni accents : partie, textes, dossier, date, montant), ordre du fichier, au plus
+  100 lignes. `DocumentViewer.vue` : fichier lu par `/api/s3/read` (`store=archives`, `documentFile.ts`), jamais
+  gardé, montré dans l'app en plein écran (PDF dans un cadre, image), « Share » (feuille de partage d'iOS) ou
+  « Download » ; confirmation au-delà de 20 Mo. On ne quitte jamais l'app (pas de bouton retour en web app).
 - Écrans du module Expenses : barre d'onglets en bas (`ExpensesModule.vue`, sans routeur) : Add (`AddView.vue`), Follow-up
   (`BudgetView.vue`), Expenses (`HistoryView.vue`) ; noms internes Budget et History dans le code.
 - Le Mac calcule tout (réel, budget, non confirmé) : l'app ne fait aucun total ni agrégat. Seule exception (choix de
@@ -184,7 +194,8 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
    Michel) et l'en-tête d'un module a une icône Home ; avec un seul module, ni accueil ni icône : l'app s'ouvre sur lui.
 4. Portfolio et Documents en **lecture seule** (choix de Michel), même clé du proxy ; un contrat Backend par domaine
    (export publié par le Mac, l'iPhone ne calcule rien). Portfolio : `portfolio.json` tel quel, contrat portfolio
-   1.2 (sous-totaux par type publiés par le Mac) (fait). Documents : à faire.
+   1.2 (sous-totaux par type publiés par le Mac) (fait). Documents : `archive/documents.json`, contrat documents 1
+   (fait).
 
 ## Backlog
 

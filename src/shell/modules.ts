@@ -6,6 +6,7 @@ import {
   type Component,
 } from "vue";
 
+import bookshelfIcon from "@/assets/icons/bookshelf.png";
 import creditcardIcon from "@/assets/icons/creditcard.png";
 import portfolioIcon from "@/assets/icons/portfolio.png";
 
@@ -25,6 +26,11 @@ import {
   mobileLoading,
   refreshMobileData,
 } from "@/features/expenses/services/mobileData";
+
+import {
+  documentsLoading,
+  refreshDocuments,
+} from "@/features/documents/services/documentsData";
 
 import {
   portfolioLoading,
@@ -78,6 +84,17 @@ export const APP_MODULES: AppModule[] = [
     refresh: {
       run: () => void refreshPortfolio(),
       loading: () => portfolioLoading.value,
+    },
+  },
+  {
+    id: "documents",
+    label: "Documents",
+    icon: bookshelfIcon,
+    capability: "documents",
+    view: defineAsyncComponent(() => import("@/features/documents/DocumentsModule.vue")),
+    refresh: {
+      run: () => void refreshDocuments(),
+      loading: () => documentsLoading.value,
     },
   },
 ];
