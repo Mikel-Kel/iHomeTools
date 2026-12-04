@@ -9,6 +9,7 @@ import { startEnvironmentWatch } from "@/core/services/environment/environmentGu
 import { startVersionWatch } from "@/core/services/version/versionGuard";
 import { log } from "@/core/utils/logger";
 import { startExpenses } from "@/features/expenses/expenses";
+import { startPortfolio } from "@/features/portfolio/portfolio";
 import { startHomeSettings } from "@/shell/homeSettings";
 import { startModulesWatch } from "@/shell/modules";
 
@@ -39,6 +40,7 @@ app.mount("#app");
 startModulesWatch();
 startHomeSettings();
 startExpenses();
+startPortfolio();
 startAppStatusWatch();
 startVersionWatch();
 startEnvironmentWatch();

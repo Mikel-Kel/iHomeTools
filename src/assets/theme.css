@@ -36,6 +36,14 @@
 
   --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.18);
 
+  /* Séries des graphiques (mêmes couleurs que HomeTools). */
+  --chart-series-1: #2a78d6;
+  --chart-series-2: #eb6834;
+  --chart-series-3: #1baf7a;
+  --chart-series-4: #eda100;
+  --chart-series-5: #e87ba4;
+  --chart-series-6: #008300;
+
   --font-family-base: system-ui, -apple-system, BlinkMacSystemFont,
     "Segoe UI", Roboto, sans-serif;
 
@@ -81,6 +89,13 @@
     --btn-secondary-bg: #1e293b;
 
     --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.6);
+
+    --chart-series-1: #3987e5;
+    --chart-series-2: #d95926;
+    --chart-series-3: #199e70;
+    --chart-series-4: #c98500;
+    --chart-series-5: #d55181;
+    --chart-series-6: #008300;
   }
 }
 

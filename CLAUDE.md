@@ -60,7 +60,7 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   ne part pas pendant la maintenance, envoi dès sa fin. Contrôle toutes les 5 min, toutes les minutes pendant une
   maintenance.
 - Stockage de l'iPhone : `browserStorage.ts`, localStorage préfixé `ht:<envId>:` (`mobile`, `currencies`, `mex.queue`,
-  `mex.lastCard`, `owner`, `subCategoryLabels`, `parties`, `budget.period`, `mobile.details`, `modules`, `home`).
+  `mex.lastCard`, `owner`, `subCategoryLabels`, `parties`, `budget.period`, `mobile.details`, `modules`, `home`, `portfolio`).
 - Données : lecture et écriture par `/api/s3/read` et `/api/s3/write` (`store=data`, `src/core/services/storage/dataStore.ts`) ;
   jamais d'accès S3 direct. `mobile/mobile.json` et les devises de `settings/exchangeRates.json` : `src/features/expenses/services/mobileData.ts`
   (partagés par les onglets, rechargés à la connexion, au retour au premier plan et sur « Refresh » ; `mobile.json` seul,
@@ -101,6 +101,16 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   garde le `cardId` de la carte avec `twint: true` (absent = `false`, file d'attente comprise) ; le Mac la lie à un
   débit TWINT du compte. Libellé « TWINT », « TWINT · <carte> » si le propriétaire en a plusieurs (`paymentLabel`,
   `mobileData.ts`) ; dernier moyen retenu `mex.lastCard` = `{ cardId, twint }` (ancien numéro seul accepté).
+- Module Portfolio (`src/features/portfolio/`, capacité `portfolio`, **lecture seule**, aucun événement `PFL`) :
+  `portfolio/portfolio.json` tel quel (contrat `../Backend/docs/portfolio-contract.md` 1.2, lecteur
+  `contracts/portfolio.ts`), lu seulement avec la capacité, à la connexion, au retour au premier plan et sur
+  « Refresh » ; copie gardée hors ligne. Écran unique `PortfolioModule.vue` : répartition en premier
+  (`PortfolioPie.vue`, anneau comme HomeTools : liquidités puis une tranche par position, poids publiés, sans
+  regroupement « Other », toucher = part et valeur au centre ; couleurs `--chart-series-*` de HomeTools), résumé (`totals`), avertissements,
+  positions sous un intertitre par type (`sortOrder` puis libellé, sous-total `securityTypes[].totals` du Mac s'il
+  existe, titres sans type connu sous « Other »), liquidités, positions soldées ; `PositionSheet.vue` (détail, part par
+  dépositaire). Avertissements : leur nombre seulement, détail dans HomeTools (choix de Michel). Montré en entier sur chaque iPhone (portefeuille du ménage). Cours ou change « late » : date plus de
+  7 jours avant le jour de publication (seuil de l'iPhone, le Mac n'en a pas). Aucun total calculé par l'iPhone.
 - Écrans du module Expenses : barre d'onglets en bas (`ExpensesModule.vue`, sans routeur) : Add (`AddView.vue`), Follow-up
   (`BudgetView.vue`), Expenses (`HistoryView.vue`) ; noms internes Budget et History dans le code.
 - Le Mac calcule tout (réel, budget, non confirmé) : l'app ne fait aucun total ni agrégat. Seule exception (choix de
@@ -173,7 +183,8 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
    propre à l'iPhone, `ht:<envId>:home`) ; avec plus d'un module, l'app s'ouvre **toujours** sur l'accueil (choix de
    Michel) et l'en-tête d'un module a une icône Home ; avec un seul module, ni accueil ni icône : l'app s'ouvre sur lui.
 4. Portfolio et Documents en **lecture seule** (choix de Michel), même clé du proxy ; un contrat Backend par domaine
-   (export publié par le Mac, l'iPhone ne calcule rien).
+   (export publié par le Mac, l'iPhone ne calcule rien). Portfolio : `portfolio.json` tel quel, contrat portfolio
+   1.2 (sous-totaux par type publiés par le Mac) (fait). Documents : à faire.
 
 ## Backlog
 

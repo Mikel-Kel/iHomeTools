@@ -7,6 +7,7 @@ import {
 } from "vue";
 
 import creditcardIcon from "@/assets/icons/creditcard.png";
+import portfolioIcon from "@/assets/icons/portfolio.png";
 
 import type { Capabilities } from "@/core/contracts/environment";
 
@@ -24,6 +25,11 @@ import {
   mobileLoading,
   refreshMobileData,
 } from "@/features/expenses/services/mobileData";
+
+import {
+  portfolioLoading,
+  refreshPortfolio,
+} from "@/features/portfolio/services/portfolioData";
 
 /* =========================
    Modules de l'app
@@ -61,6 +67,17 @@ export const APP_MODULES: AppModule[] = [
     refresh: {
       run: () => void refreshMobileData(),
       loading: () => mobileLoading.value,
+    },
+  },
+  {
+    id: "portfolio",
+    label: "Portfolio",
+    icon: portfolioIcon,
+    capability: "portfolio",
+    view: defineAsyncComponent(() => import("@/features/portfolio/PortfolioModule.vue")),
+    refresh: {
+      run: () => void refreshPortfolio(),
+      loading: () => portfolioLoading.value,
     },
   },
 ];
