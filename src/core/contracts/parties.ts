@@ -11,14 +11,17 @@ import {
    Export settings/parties.json
 
    Contrat : ../Backend/docs/parties-contract.md, § 2 ; lu tel
-   quel par l'iPhone (contrat mobile, § 5). Seuls les champs
-   utiles au choix du commerçant sont gardés : id, label,
-   typeId, generic, aliases, usage.allocations (tri : les
-   plus utilisées d'abord).
+   quel par l'iPhone (contrat mobile, § 5 ; contrat
+   documents 2, § 5.2). Partagé par les modules : commerçant
+   d'Expenses, partie d'un document de Documents. Seuls les
+   champs utiles sont gardés : id, label, typeId, generic,
+   aliases, usage.allocations (tri : les plus utilisées
+   d'abord, puis par libellé).
 
-   Pas proposées : parties réservées -1 (N/A) et 0 (To
-   assign), dossiers d'archives (types -1 et -2). Les parties
-   génériques restent proposées.
+   Toutes les parties sont gardées, dossiers d'archives
+   compris (types -1 Various et -2 Tourism : partie des
+   documents de ces dossiers). Le choix du commerçant
+   (Expenses) écarte lui-même les réservées et les dossiers.
 
    La copie gardée sur l'iPhone a la même forme, réduite à
    ces champs : le même lecteur sert aux deux.
@@ -28,9 +31,11 @@ export const PARTIES_FOLDER = "settings";
 
 export const PARTIES_FILE = "parties.json";
 
-const RESERVED_PARTY_IDS = [-1, 0];
+/* Parties réservées : -1 (N/A) et 0 (To assign). */
+export const RESERVED_PARTY_IDS = [-1, 0];
 
-const ARCHIVE_FOLDER_TYPE_IDS = [-1, -2];
+/* Types des dossiers d'archives : -1 (Various) et -2 (Tourism). */
+export const ARCHIVE_FOLDER_TYPE_IDS = [-1, -2];
 
 export interface Party {
   id: number;
@@ -43,7 +48,7 @@ export interface Party {
   allocations: number;
 }
 
-/* Parties proposées, les plus utilisées d'abord ; fichier illisible : liste vide. */
+/* Parties, les plus utilisées d'abord ; fichier illisible : liste vide. */
 export function readParties(
   raw: unknown
 ): Party[] {
@@ -59,12 +64,7 @@ export function readParties(
         .filter((alias): alias is string => typeof alias === "string" && alias.trim() !== ""),
       allocations: asNumber(asObject(party.usage)?.allocations),
     }))
-    .filter(party =>
-      Number.isInteger(party.id) &&
-      party.label !== "" &&
-      !RESERVED_PARTY_IDS.includes(party.id) &&
-      !ARCHIVE_FOLDER_TYPE_IDS.includes(party.typeId)
-    )
+    .filter(party => Number.isInteger(party.id) && party.label !== "")
     .sort((a, b) => b.allocations - a.allocations || a.label.localeCompare(b.label));
 }
 

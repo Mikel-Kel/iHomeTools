@@ -6,6 +6,7 @@ import "@/assets/theme.css";
 
 import { startAppStatusWatch } from "@/core/services/appStatus/appStatusGuard";
 import { startEnvironmentWatch } from "@/core/services/environment/environmentGuard";
+import { startPartiesWatch } from "@/core/services/parties/partiesData";
 import { startVersionWatch } from "@/core/services/version/versionGuard";
 import { log } from "@/core/utils/logger";
 import { startExpenses } from "@/features/expenses/expenses";
@@ -19,8 +20,8 @@ import { startModulesWatch } from "@/shell/modules";
 
    /api/whoami part en premier (environmentGuard.ts) ; les
    écrans attendent l'environnement, ou celui du coffre hors
-   ligne (App.vue). Accueil (src/shell/), modules
-   (src/features/) puis gardes du
+   ligne (App.vue). Données communes (parties), accueil
+   (src/shell/), modules (src/features/) puis gardes du
    cœur (maintenance, version, environnement), qui partent
    dès qu'il est connu.
 ============================ */
@@ -38,6 +39,7 @@ window.addEventListener("unhandledrejection", (e) => {
 
 app.mount("#app");
 
+startPartiesWatch();
 startModulesWatch();
 startHomeSettings();
 startExpenses();

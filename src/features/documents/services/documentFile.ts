@@ -5,16 +5,16 @@ import {
 
 import { log } from "@/core/utils/logger";
 
-import type { ArchiveDocument } from "@/features/documents/contracts/documents";
+import type { ArchiveItem } from "@/features/documents/contracts/archive";
 
 /* =========================
    Fichier d'un document
 
    Lu par le proxy dans le magasin archives
-   (/api/s3/read, store=archives, clé = key, octets bruts,
-   contrat multi-environnements §5.3). Jamais gardé sur
-   l'iPhone. Type tiré de l'extension de key (contrat
-   documents § 2.4) : un objet sans type enregistré serait
+   (/api/s3/read, store=archives, clé = physicalName en NFC,
+   octets bruts, contrat multi-environnements §5.3). Jamais
+   gardé sur l'iPhone. Type tiré de l'extension (contrat
+   documents § 6) : un objet sans type enregistré serait
    sinon proposé au téléchargement au lieu d'être affiché.
    Le délai de proxyFetch ne court que jusqu'aux en-têtes :
    un gros fichier n'est pas coupé pendant sa lecture.
@@ -78,7 +78,7 @@ export function formatSize(
 }
 
 export async function fetchDocumentFile(
-  document: ArchiveDocument
+  document: ArchiveItem
 ): Promise<File> {
   let response: Response;
 
@@ -86,7 +86,7 @@ export async function fetchDocumentFile(
     response =
       await proxyFetch(
         "/api/s3/read",
-        { params: { store: "archives", key: document.key } }
+        { params: { store: "archives", key: document.physicalName } }
       );
 
   } catch (err) {
@@ -111,11 +111,11 @@ export async function fetchDocumentFile(
     await response.blob();
 
   const type =
-    MIME_TYPES[fileExtension(document.key)] ?? (blob.type || "application/octet-stream");
+    MIME_TYPES[fileExtension(document.physicalName)] ?? (blob.type || "application/octet-stream");
 
   return new File(
     [blob],
-    document.key.split("/").pop() ?? "document",
+    document.physicalName.split("/").pop() ?? "document",
     { type }
   );
 }

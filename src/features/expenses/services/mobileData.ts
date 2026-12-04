@@ -21,12 +21,16 @@ import {
 } from "@/features/expenses/contracts/mobile";
 
 import {
-  PARTIES_FILE,
-  PARTIES_FOLDER,
-  partiesCache,
-  readParties,
+  ARCHIVE_FOLDER_TYPE_IDS,
+  RESERVED_PARTY_IDS,
   type Party,
-} from "@/features/expenses/contracts/parties";
+} from "@/core/contracts/parties";
+
+import {
+  partyName,
+  parties as allParties,
+  refreshParties,
+} from "@/core/services/parties/partiesData";
 
 import {
   readStored,
@@ -47,13 +51,13 @@ import { log } from "@/core/utils/logger";
 /* =========================
    Données publiées par le Mac pour l'iPhone
 
-   mobile/mobile.json, les devises de
-   settings/exchangeRates.json et les parties de
-   settings/parties.json (commerçant), partagés par tous les
-   onglets. Copie gardée sur l'iPhone (ht:<envId>:mobile,
-   ht:<envId>:currencies, ht:<envId>:parties, réduite aux
-   champs utiles) : l'app s'ouvre hors ligne avec les
-   dernières données reçues.
+   mobile/mobile.json et les devises de
+   settings/exchangeRates.json, partagés par tous les
+   onglets ; parties de settings/parties.json (commerçant)
+   lues par le service commun (partiesData.ts). Copie gardée
+   sur l'iPhone (ht:<envId>:mobile, ht:<envId>:currencies) :
+   l'app s'ouvre hors ligne avec les dernières données
+   reçues.
 
    Libellés des sous-catégories déjà vues gardés à part
    (ht:<envId>:subCategoryLabels) : une saisie dont la
@@ -76,8 +80,6 @@ const CURRENCIES_CACHE = "currencies";
 
 const LABELS_CACHE = "subCategoryLabels";
 
-const PARTIES_CACHE = "parties";
-
 const PERIODIC_RELOAD_MS =
   15 * 1000;
 
@@ -87,9 +89,19 @@ export const mobileData =
 export const currencies =
   ref<string[]>([BASE_CURRENCY]);
 
-/* Parties proposées comme commerçant, les plus utilisées d'abord. */
+/*
+  Parties proposées comme commerçant, les plus utilisées
+  d'abord : ni réservées -1 (N/A) et 0 (To assign), ni
+  dossiers d'archives (types -1 et -2). Les génériques
+  restent proposées.
+*/
 export const parties =
-  shallowRef<Party[]>([]);
+  computed<Party[]>(() =>
+    allParties.value.filter(party =>
+      !RESERVED_PARTY_IDS.includes(party.id) &&
+      !ARCHIVE_FOLDER_TYPE_IDS.includes(party.typeId)
+    )
+  );
 
 /*
   Cartes, sous-catégories et saisies du propriétaire de
@@ -193,7 +205,7 @@ export function partyLabel(
   id: number
 ): string {
   return (
-    parties.value.find(party => party.id === id)?.label ??
+    partyName(id) ??
     mobileData.value?.entries.find(entry => entry.partyId === id && entry.partyLabel)?.partyLabel ??
     `Merchant ${id}`
   );
@@ -257,9 +269,6 @@ function restoreCache() {
   if (cachedCurrencies) {
     currencies.value = cachedCurrencies;
   }
-
-  parties.value =
-    readStored(PARTIES_CACHE, readParties) ?? [];
 }
 
 /* Fichier des cours absent ou illisible : devises précédentes. */
@@ -274,23 +283,6 @@ async function refreshCurrencies() {
     }
   } catch (err) {
     log.warn("[Mobile] exchange rates not read", err);
-  }
-}
-
-/* Fichier des parties absent : texte libre seulement ; illisible ou proxy injoignable : liste précédente. */
-async function refreshParties() {
-  try {
-    const raw =
-      await readDataJson(`${PARTIES_FOLDER}/${PARTIES_FILE}`);
-
-    parties.value =
-      raw === null
-        ? []
-        : readParties(raw);
-
-    writeStored(PARTIES_CACHE, partiesCache(parties.value));
-  } catch (err) {
-    log.warn("[Mobile] parties not read", err);
   }
 }
 

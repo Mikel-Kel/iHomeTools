@@ -60,14 +60,16 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   ne part pas pendant la maintenance, envoi dès sa fin. Contrôle toutes les 5 min, toutes les minutes pendant une
   maintenance.
 - Stockage de l'iPhone : `browserStorage.ts`, localStorage préfixé `ht:<envId>:` (`mobile`, `currencies`, `mex.queue`,
-  `mex.lastCard`, `owner`, `subCategoryLabels`, `parties`, `budget.period`, `mobile.details`, `modules`, `home`, `portfolio`) ; IndexedDB (`largeStorage.ts`, même préfixe) :
+  `mex.lastCard`, `owner`, `subCategoryLabels`, `parties`, `budget.period`, `mobile.details`, `modules`, `home`, `portfolio`, `documents.tags`, `documents.various`, `documents.tourism`, `documents.folders`) ; IndexedDB (`largeStorage.ts`, même préfixe) :
   `documents`.
 - Données : lecture et écriture par `/api/s3/read` et `/api/s3/write` (`store=data`, `src/core/services/storage/dataStore.ts`) ;
   jamais d'accès S3 direct. `mobile/mobile.json` et les devises de `settings/exchangeRates.json` : `src/features/expenses/services/mobileData.ts`
   (partagés par les onglets, rechargés à la connexion, au retour au premier plan et sur « Refresh » ; `mobile.json` seul,
   sans « Loading… », toutes les 15 secondes tant que l'app est à l'écran et après le succès d'une saisie envoyée).
-  Parties de `settings/parties.json` (commerçant, contrat mobile v0.9, environ 440 Ko, lecteur `src/features/expenses/contracts/parties.ts`,
-  copie réduite gardée) : relues seulement à la connexion, sur « Refresh » et après un refus du Mac.
+  Parties de `settings/parties.json` (environ 440 Ko) : service commun aux modules
+  (`src/core/services/parties/partiesData.ts`, lecteur `src/core/contracts/parties.ts`, toutes les parties, copie réduite
+  gardée) ; relues par Expenses à la connexion, sur « Refresh » et après un refus du Mac (commerçant, contrat mobile
+  v0.9 : sans parties réservées ni dossiers d'archives), par Documents sur « Refresh » ou si pas encore lues.
 - Saisies : `src/features/expenses/services/expenseQueue.ts`. Création, modification et annulation rangées d'abord sur l'iPhone
   (un élément par saisie, action `save` ou `cancel`, `clientUpdatedAt` toujours plus récent), puis envoyées dès que le
   proxy répond : `events/PWA-MEX_<AAAAMMJJHHMMSS>_<id>[_DEL].json` (`MOBILE_EXPENSE_SAVED` ou `MOBILE_EXPENSE_CANCELLED`,
@@ -110,15 +112,26 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   regroupement « Other », toucher = part et valeur au centre ; couleurs `--chart-series-*` de HomeTools), résumé (`totals`), avertissements,
   positions sous un intertitre par type (`sortOrder` puis libellé, sous-total `securityTypes[].totals` du Mac s'il
   existe, titres sans type connu sous « Other »), liquidités, positions soldées ; `PositionSheet.vue` (détail, part par
-  dépositaire). Avertissements : leur nombre seulement, détail dans HomeTools (choix de Michel). Montré en entier sur chaque iPhone (portefeuille du ménage). Cours ou change « late » : date plus de
+  dépositaire). Avertissements : « See warnings on iPad or Mac. » seulement (choix de Michel). Montré en entier sur chaque iPhone (portefeuille du ménage). Cours ou change « late » : date plus de
   7 jours avant le jour de publication (seuil de l'iPhone, le Mac n'en a pas). Aucun total calculé par l'iPhone.
 - Module Documents (`src/features/documents/`, capacité `documents`, **lecture seule**, aucun événement `TOC`) :
-  `archive/documents.json` (contrat `../Backend/docs/documents-contract.md` v1, lecteur `contracts/documents.ts`,
-  colonnes lues par leur nom), environ 1,6 Mo : lu seulement quand le module est à l'écran (première ouverture, puis
-  au plus toutes les 30 min, retour au premier plan, reconnexion) et sur « Refresh », copie dans IndexedDB
-  (`src/core/services/environment/largeStorage.ts`, clé `ht:<envId>:documents`). `DocumentsModule.vue` : un champ de
-  recherche (tous les mots, sans casse ni accents : partie, textes, dossier, date, montant), ordre du fichier, au plus
-  100 lignes. `DocumentViewer.vue` : fichier lu par `/api/s3/read` (`store=archives`, `documentFile.ts`), jamais
+  **source unique avec HomeTools** (choix de Michel) : `archive/index.json` et `archive/<année>.json` (contrat
+  `../Backend/docs/documents-contract.md` v2, lecteur `contracts/archive.ts` repris de HomeTools, sans « A Classer », avec
+  `size`, `physicalName` ramené en NFC), tags de `settings/documentTags.json` (`contracts/documentTags.ts`, repris de
+  HomeTools), parties par le service commun. Lus seulement quand le module est à l'écran (première ouverture, puis
+  au plus toutes les 30 min, retour au premier plan, reconnexion) : `index.json`, puis, s'il a changé, les années de
+  `foldersUpdated` (toutes s'il est vide, environ 2,6 Mo) ; « Refresh » relit tout. Copie dans IndexedDB
+  (`src/core/services/environment/largeStorage.ts`, clé `ht:<envId>:documents` : index et années tels que publiés). `DocumentsModule.vue` : un champ de
+  recherche (tous les mots, sans casse ni accents : partie, textes, dossier, date, montant) et filtres (choix de Michel, jamais
+  gardés) : pastilles des dossiers de base (`archiveFolders` d'`AppParameters.json`, comme HomeTools, sans « A Classer »,
+  reçus avec la version : `services/archiveFolders.ts`, `ht:<envId>:documents.folders`) et tags en petits carrés de leur
+  couleur seuls (libellé montré 1,5 s au toucher), avec les règles de HomeTools (`useArchiveFilters.ts`) : plusieurs
+  tags (au moins un), dossier Bills choisi → tags remis à zéro et, sans tag choisi, documents du tag 7 cachés. Sur une
+  ligne avec flèches ‹ › (`components/ChipStrip.vue`, « All » en premier) : dates de paiement de Bills (`dtaDate`, la plus récente d'abord, la
+  prochaine à venir choisie d'avance, sinon la dernière) et sous-dossiers de Various et Tourism
+  (`settings/variousFolders.json`, `tourismFolders.json`, lecteur `contracts/archiveSubFolders.ts` repris de HomeTools,
+  copies `documents.various`, `documents.tourism`) ; remis à zéro au changement de dossier. Pas de filtre d'année. Tri par date puis `tocid` décroissants, au plus 100 lignes ; aucune partie pour
+  -1 (N/A) et 0 (To assign). `DocumentViewer.vue` : fichier lu par `/api/s3/read` (`store=archives`, `documentFile.ts`), jamais
   gardé, montré dans l'app en plein écran (PDF dans un cadre, image), « Share » (feuille de partage d'iOS) ou
   « Download » ; confirmation au-delà de 20 Mo. On ne quitte jamais l'app (pas de bouton retour en web app).
 - Écrans du module Expenses : barre d'onglets en bas (`ExpensesModule.vue`, sans routeur) : Add (`AddView.vue`), Follow-up
@@ -149,7 +162,7 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   neutre si `null`). Sous-catégorie retirée : dernier libellé connu (`subCategoryLabel`, `subCategoryLabels`). Après
   un refus, `mobile.json` est relu.
 - Pièces reprises de HomeTools (`proxyClient`, `proxyKeyVault`, `environmentGuard`, `contracts/environment.ts`,
-  `contracts/read.ts`, `contracts/appStatus.ts`) : garder le même comportement ; une correction faite d'un côté se reporte de l'autre.
+  `contracts/read.ts`, `contracts/appStatus.ts`, lecteurs `archive.ts`, `documentTags.ts` et `archiveSubFolders.ts` du module Documents) : garder le même comportement ; une correction faite d'un côté se reporte de l'autre.
 - Interface en anglais, commentaires en français. Champs à 16 px au moins (pas de zoom Safari), zones sûres
   (`--safe-top`, `--safe-bottom`), mode sombre selon l'iPhone.
 
@@ -194,8 +207,9 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
    Michel) et l'en-tête d'un module a une icône Home ; avec un seul module, ni accueil ni icône : l'app s'ouvre sur lui.
 4. Portfolio et Documents en **lecture seule** (choix de Michel), même clé du proxy ; un contrat Backend par domaine
    (export publié par le Mac, l'iPhone ne calcule rien). Portfolio : `portfolio.json` tel quel, contrat portfolio
-   1.2 (sous-totaux par type publiés par le Mac) (fait). Documents : `archive/documents.json`, contrat documents 1
-   (fait).
+   1.2 (sous-totaux par type publiés par le Mac) (fait). Documents : contrat documents 1 (export dédié,
+   fait), puis contrat documents 2, source unique avec HomeTools (fichiers d'archive d'origine, `size` ajouté) (fait ;
+   dire au Backend quand cette version est livrée : il retire alors `archive/documents.json` et son script).
 
 ## Backlog
 

@@ -7,7 +7,7 @@ import {
 
 import { readProxyErrorBody } from "@/core/contracts/environment";
 
-import type { Party } from "@/features/expenses/contracts/parties";
+import type { Party } from "@/core/contracts/parties";
 
 import { parties } from "@/features/expenses/services/mobileData";
 

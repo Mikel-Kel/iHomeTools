@@ -8,7 +8,7 @@ import {
 } from "vue";
 
 import { PARTY_NAME_MAX } from "@/features/expenses/contracts/mobile";
-import type { Party } from "@/features/expenses/contracts/parties";
+import type { Party } from "@/core/contracts/parties";
 
 import {
   parties,

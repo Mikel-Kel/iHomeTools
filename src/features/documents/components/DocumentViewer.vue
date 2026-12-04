@@ -8,7 +8,7 @@ import {
 
 import SheetCloseButton from "@/core/components/SheetCloseButton.vue";
 
-import type { ArchiveDocument } from "@/features/documents/contracts/documents";
+import type { ArchiveItem } from "@/features/documents/contracts/archive";
 
 import {
   fetchDocumentFile,
@@ -30,7 +30,7 @@ import {
 
 const props =
   defineProps<{
-    document: ArchiveDocument;
+    document: ArchiveItem;
     title: string;
   }>();
 
@@ -52,7 +52,7 @@ const shareError =
   ref("");
 
 const kind =
-  computed(() => fileKind(props.document.key));
+  computed(() => fileKind(props.document.physicalName));
 
 let closed = false;
 

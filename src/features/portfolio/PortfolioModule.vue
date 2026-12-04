@@ -248,7 +248,7 @@ function priceText(
         v-if="portfolio.warnings.length"
         class="note"
       >
-        {{ portfolio.warnings.length === 1 ? "1 warning" : `${portfolio.warnings.length} warnings` }}: see Portfolio in HomeTools on the Mac or iPad.
+        See warnings on iPad or Mac.
       </p>
 
       <p
