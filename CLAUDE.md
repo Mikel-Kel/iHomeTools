@@ -32,8 +32,8 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
 ## Architecture
 
 - Code en modules (choix de Michel, 2026-12-04) : `src/core/` (proxy, environnement, version, maintenance, stockage,
-  utilitaires, composants communs), un dossier par domaine dans `src/features/` (`expenses/` aujourd'hui ;
-  `portfolio/` et `documents/` prévus). Le cœur n'importe jamais un module : un module s'y abonne au démarrage
+  utilitaires, composants communs), un dossier par domaine dans `src/features/` (`expenses/`, `portfolio/`,
+  `documents/`, `wineCellar/`). Le cœur n'importe jamais un module : un module s'y abonne au démarrage
   (`features/expenses/expenses.ts` : `onAppParameters`, `holdReloadWhile` de `versionGuard.ts`). Module Expenses :
   `ExpensesModule.vue` (onglets), `components/`, `contracts/`, `services/`, `views/`.
 - Accueil (`src/shell/`) : registre des modules (`modules.ts` : libellé, icône, capacité, écran chargé à la demande,
@@ -61,7 +61,7 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   maintenance.
 - Stockage de l'iPhone : `browserStorage.ts`, localStorage préfixé `ht:<envId>:` (`mobile`, `currencies`, `mex.queue`,
   `mex.lastCard`, `owner`, `subCategoryLabels`, `parties`, `budget.period`, `mobile.details`, `modules`, `home`, `portfolio`, `documents.tags`, `documents.various`, `documents.tourism`, `documents.folders`) ; IndexedDB (`largeStorage.ts`, même préfixe) :
-  `documents`.
+  `documents`, `wine`, `wine.photo:<clé>`.
 - Données : lecture et écriture par `/api/s3/read` et `/api/s3/write` (`store=data`, `src/core/services/storage/dataStore.ts`) ;
   jamais d'accès S3 direct. `mobile/mobile.json` et les devises de `settings/exchangeRates.json` : `src/features/expenses/services/mobileData.ts`
   (partagés par les onglets, rechargés à la connexion, au retour au premier plan et sur « Refresh » ; `mobile.json` seul,
@@ -135,6 +135,18 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   -1 (N/A) et 0 (To assign). `DocumentViewer.vue` : fichier lu par `/api/s3/read` (`store=archives`, `documentFile.ts`), jamais
   gardé, montré dans l'app en plein écran (PDF dans un cadre, image), « Share » (feuille de partage d'iOS) ou
   « Download » ; confirmation au-delà de 20 Mo. On ne quitte jamais l'app (pas de bouton retour en web app).
+- Module Wine cellar (`src/features/wineCellar/`, capacité `wineCellar`, `true` pour Home seulement ; périmètre choisi
+  par Michel le 2026-12-13 : lecture, puis gestes du cellier, en ligne seulement) : `wine/cellar.json` version 2 (contrat
+  `../Backend/docs/wine-cellar-contract.md`, lecteur `contracts/wineCellar.ts` repris de HomeTools), lu quand le module est
+  à l'écran (ouverture, retour au premier plan, reconnexion) et sur « Refresh », copie dans IndexedDB (`wine`).
+  Photos des étiquettes gardées sur l'iPhone (choix de Michel, environ 9 Mo) : `services/winePhotos.ts`, une entrée
+  IndexedDB par clé (`wine.photo:<clé>`, une photo ne change jamais de contenu sous la même clé), manquantes lues en
+  arrière-plan après chaque lecture de la cave, anciennes retirées ; lecture binaire `readDataBlob` (`dataStore.ts`).
+  `WineCellarModule.vue` (règles de `WineCellarView.vue` de HomeTools, réduites, jamais gardées) : recherche (nom,
+  producteur, région, pays, millésime), In stock / History / All, Favorites, couleurs, tri Name / Vintage / Drink
+  before ; nombre de vins et de bouteilles de la sélection (comme HomeTools) ; « drink before » passé signalé ;
+  vignette chargée à l'approche de l'écran (`WinePhoto.vue`). `WineSheet.vue` : fiche en lecture (champs de la fiche
+  de HomeTools, photo, commentaires, dégustations).
 - Écrans du module Expenses : barre d'onglets en bas (`ExpensesModule.vue`, sans routeur) : Add (`AddView.vue`), Follow-up
   (`BudgetView.vue`), Expenses (`HistoryView.vue`) ; noms internes Budget et History dans le code.
 - Le Mac calcule tout (réel, budget, non confirmé) : l'app ne fait aucun total ni agrégat. Seule exception (choix de
@@ -163,7 +175,8 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   neutre si `null`). Sous-catégorie retirée : dernier libellé connu (`subCategoryLabel`, `subCategoryLabels`). Après
   un refus, `mobile.json` est relu.
 - Pièces reprises de HomeTools (`proxyClient`, `proxyKeyVault`, `environmentGuard`, `contracts/environment.ts`,
-  `contracts/read.ts`, `contracts/appStatus.ts`, lecteurs `archive.ts`, `documentTags.ts` et `archiveSubFolders.ts` du module Documents) : garder le même comportement ; une correction faite d'un côté se reporte de l'autre.
+  `contracts/read.ts`, `contracts/appStatus.ts`, lecteurs `archive.ts`, `documentTags.ts` et `archiveSubFolders.ts` du module Documents,
+  `wineCellar.ts` du module Wine cellar) : garder le même comportement ; une correction faite d'un côté se reporte de l'autre.
 - Interface en anglais, commentaires en français. Champs à 16 px au moins (pas de zoom Safari), zones sûres
   (`--safe-top`, `--safe-bottom`), mode sombre selon l'iPhone.
 
@@ -211,6 +224,10 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
    1.2 (sous-totaux par type publiés par le Mac) (fait). Documents : contrat documents 1 (export dédié,
    fait), puis contrat documents 2, source unique avec HomeTools (fichiers d'archive d'origine, `size` ajouté) (fait ;
    `archive/documents.json` retiré par le Backend), puis 2.1 : `yearsUpdatedAt` dans `index.json` (fait).
+5. Wine cellar (capacité `wineCellar` existante, aucun changement Backend ni proxy) : lot 1, lecture de la cave et
+   photos gardées (fait) ; lot 2, gestes du cellier par événements `WIN` (contrat § 3), en ligne seulement, statut du
+   Mac suivi et « Pending » jusqu'à la republication : « Bottle opened » avec dégustation, +1 / −1 bouteille, ajout
+   d'une dégustation. Création, modification, photos et données de base restent sur l'iPad ou le Mac.
 
 ## Backlog
 

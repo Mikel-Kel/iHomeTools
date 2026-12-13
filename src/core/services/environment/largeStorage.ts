@@ -121,3 +121,72 @@ export async function writeStoredLarge(
     }
   });
 }
+
+/* Faux si la suppression échoue ; une valeur absente n'est pas une erreur. */
+export async function removeStoredLarge(
+  name: string
+): Promise<boolean> {
+  const key =
+    storageKey(name);
+
+  const db =
+    key ? await openDb() : null;
+
+  if (!key || !db) {
+    return false;
+  }
+
+  return new Promise(resolve => {
+    try {
+      const transaction =
+        db.transaction(STORE, "readwrite");
+
+      transaction.objectStore(STORE).delete(key);
+
+      transaction.oncomplete = () => resolve(true);
+      transaction.onerror = () => resolve(false);
+      transaction.onabort = () => resolve(false);
+
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+/* Noms rangés pour l'environnement qui commencent par prefix ; vide si indisponible. */
+export async function storedLargeNames(
+  prefix: string
+): Promise<string[]> {
+  const start =
+    storageKey(prefix);
+
+  const db =
+    start ? await openDb() : null;
+
+  if (!start || !db) {
+    return [];
+  }
+
+  const envPrefix =
+    start.slice(0, start.length - prefix.length);
+
+  return new Promise(resolve => {
+    try {
+      const request =
+        db.transaction(STORE, "readonly").objectStore(STORE).getAllKeys();
+
+      request.onsuccess = () => {
+        resolve(
+          request.result
+            .filter((key): key is string => typeof key === "string" && key.startsWith(start))
+            .map(key => key.slice(envPrefix.length))
+        );
+      };
+
+      request.onerror = () => resolve([]);
+
+    } catch {
+      resolve([]);
+    }
+  });
+}

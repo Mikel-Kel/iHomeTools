@@ -12,6 +12,7 @@ import { log } from "@/core/utils/logger";
 import { startExpenses } from "@/features/expenses/expenses";
 import { startPortfolio } from "@/features/portfolio/portfolio";
 import { startDocuments } from "@/features/documents/documents";
+import { startWineCellar } from "@/features/wineCellar/wineCellar";
 import { startHomeSettings } from "@/shell/homeSettings";
 import { startModulesWatch } from "@/shell/modules";
 
@@ -45,6 +46,7 @@ startHomeSettings();
 startExpenses();
 startPortfolio();
 startDocuments();
+startWineCellar();
 startAppStatusWatch();
 startVersionWatch();
 startEnvironmentWatch();

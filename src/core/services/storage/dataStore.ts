@@ -22,6 +22,32 @@ function normalizeKey(
     .replace(/\/+/g, "/");
 }
 
+/* Octets de l'objet (image…), null s'il n'existe pas. */
+export async function readDataBlob(
+  path: string
+): Promise<Blob | null> {
+  const key =
+    normalizeKey(path);
+
+  const response =
+    await proxyFetch(
+      "/api/s3/read",
+      { params: { store: DATA_STORE, key } }
+    );
+
+  if (response.status === 404) {
+    return null;
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      `Read failed: HTTP ${response.status} for ${key}`
+    );
+  }
+
+  return response.blob();
+}
+
 /* JSON de l'objet, null s'il n'existe pas. */
 export async function readDataJson(
   path: string

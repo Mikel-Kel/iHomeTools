@@ -9,6 +9,7 @@ import {
 import bookshelfIcon from "@/assets/icons/bookshelf.png";
 import creditcardIcon from "@/assets/icons/creditcard.png";
 import portfolioIcon from "@/assets/icons/portfolio.png";
+import wineIcon from "@/assets/icons/wine.png";
 
 import type { Capabilities } from "@/core/contracts/environment";
 
@@ -36,6 +37,11 @@ import {
   portfolioLoading,
   refreshPortfolio,
 } from "@/features/portfolio/services/portfolioData";
+
+import {
+  cellarLoading,
+  refreshCellar,
+} from "@/features/wineCellar/services/cellarData";
 
 /* =========================
    Modules de l'app
@@ -95,6 +101,17 @@ export const APP_MODULES: AppModule[] = [
     refresh: {
       run: () => void refreshDocuments(),
       loading: () => documentsLoading.value,
+    },
+  },
+  {
+    id: "wineCellar",
+    label: "Wine cellar",
+    icon: wineIcon,
+    capability: "wineCellar",
+    view: defineAsyncComponent(() => import("@/features/wineCellar/WineCellarModule.vue")),
+    refresh: {
+      run: () => void refreshCellar(),
+      loading: () => cellarLoading.value,
     },
   },
 ];
