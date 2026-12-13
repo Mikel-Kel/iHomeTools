@@ -70,6 +70,9 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   (`src/core/services/parties/partiesData.ts`, lecteur `src/core/contracts/parties.ts`, toutes les parties, copie réduite
   gardée) ; relues par Expenses à la connexion, sur « Refresh » et après un refus du Mac (commerçant, contrat mobile
   v0.9 : sans parties réservées ni dossiers d'archives), par Documents sur « Refresh » ou si pas encore lues.
+- Événements vers le Mac, communs aux modules : `src/core/services/storage/eventFiles.ts` (nom
+  `PWA-<trigramme>_<AAAAMMJJHHMMSS>_<suffixe>.json`, demande de rapatriement `STORAGE_PULL_REQUESTED` version 2,
+  `source: "iphone"`, statut dans `events/status/`).
 - Saisies : `src/features/expenses/services/expenseQueue.ts`. Création, modification et annulation rangées d'abord sur l'iPhone
   (un élément par saisie, action `save` ou `cancel`, `clientUpdatedAt` toujours plus récent), puis envoyées dès que le
   proxy répond : `events/PWA-MEX_<AAAAMMJJHHMMSS>_<id>[_DEL].json` (`MOBILE_EXPENSE_SAVED` ou `MOBILE_EXPENSE_CANCELLED`,
@@ -146,7 +149,13 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   producteur, région, pays, millésime), In stock / History / All, Favorites, couleurs, tri Name / Vintage / Drink
   before ; nombre de vins et de bouteilles de la sélection (comme HomeTools) ; « drink before » passé signalé ;
   vignette chargée à l'approche de l'écran (`WinePhoto.vue`). `WineSheet.vue` : fiche en lecture (champs de la fiche
-  de HomeTools, photo, commentaires, dégustations).
+  de HomeTools, photo, commentaires, dégustations) et gestes du cellier (`services/wineEvents.ts`, contrat § 3,
+  **en ligne seulement**, pas de file : hors ligne ou pendant une maintenance, boutons désactivés et raison affichée) :
+  − (`WINE_STOCK_CHANGED`, `opened`), + (`purchase`), « Add tasting » (`WINE_TASTING_SAVED`, date du jour par défaut,
+  jamais future, « Bottle opened » coché s'il reste une bouteille). Une demande à la fois : événement
+  `PWA-WIN_…_W<id>.json` et demande de rapatriement, statut lu toutes les 5 s (message du Mac tel quel), puis
+  `cellar.json` relu jusqu'à sa republication (1 min au plus) ; « Pending » sur la fiche et la ligne jusque-là ; sans
+  réponse après 2 min, l'écran le dit (suivi arrêté après 15 min, l'événement attend le Mac).
 - Écrans du module Expenses : barre d'onglets en bas (`ExpensesModule.vue`, sans routeur) : Add (`AddView.vue`), Follow-up
   (`BudgetView.vue`), Expenses (`HistoryView.vue`) ; noms internes Budget et History dans le code.
 - Le Mac calcule tout (réel, budget, non confirmé) : l'app ne fait aucun total ni agrégat. Seule exception (choix de
@@ -227,7 +236,7 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
 5. Wine cellar (capacité `wineCellar` existante, aucun changement Backend ni proxy) : lot 1, lecture de la cave et
    photos gardées (fait) ; lot 2, gestes du cellier par événements `WIN` (contrat § 3), en ligne seulement, statut du
    Mac suivi et « Pending » jusqu'à la republication : « Bottle opened » avec dégustation, +1 / −1 bouteille, ajout
-   d'une dégustation. Création, modification, photos et données de base restent sur l'iPad ou le Mac.
+   d'une dégustation (fait). Création, modification, photos et données de base restent sur l'iPad ou le Mac.
 
 ## Backlog
 

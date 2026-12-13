@@ -1,13 +1,29 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import {
+  computed,
+  ref,
+  watch,
+} from "vue";
 
 import SheetCloseButton from "@/core/components/SheetCloseButton.vue";
 
 import { formatAmount } from "@/core/utils/amountFormat";
 
-import type { Wine } from "@/features/wineCellar/contracts/wineCellar";
+import {
+  TASTING_NOTE_MAX_LENGTH,
+  type Wine,
+} from "@/features/wineCellar/contracts/wineCellar";
 
 import WinePhoto from "@/features/wineCellar/components/WinePhoto.vue";
+
+import {
+  addTasting,
+  changeStock,
+  isWinePending,
+  sendBlocked,
+  wineRequest,
+  wineRequestMessage,
+} from "@/features/wineCellar/services/wineEvents";
 
 import {
   formatWineDate,
@@ -15,13 +31,21 @@ import {
 } from "@/features/wineCellar/wineFormat";
 
 /* =========================
-   Fiche d'un vin (lecture)
+   Fiche d'un vin
 
    Panneau du bas de l'écran, comme la fiche de HomeTools
    (WineSheet.vue) : bouteilles et « drink before » (signalé
    quand l'année est passée), photo de l'étiquette, région,
    emplacement, prix, achat, garde, commentaires, puis les
    dégustations (plus récente d'abord, ordre du Mac).
+
+   Gestes du cellier (wineEvents.ts, en ligne seulement) :
+   − (bouteille ouverte) et + (bouteille achetée) à côté du
+   stock, « Add tasting » (date du jour par défaut, jamais
+   future ; « Bottle opened » coché d'avance s'il reste une
+   bouteille). Message du Mac affiché tel quel ; boutons
+   désactivés pendant une demande, hors ligne et pendant une
+   maintenance (raison affichée).
 ========================= */
 
 const props =
@@ -50,6 +74,70 @@ const origin =
       .filter((value): value is string => value !== null)
       .join(", ")
   );
+
+const pending =
+  computed(() => isWinePending(props.wine.id));
+
+const requestMessage =
+  computed(() => wineRequestMessage(props.wine.id));
+
+/* Date locale de l'iPhone, AAAA-MM-JJ. */
+function todayIso(): string {
+  return new Date().toLocaleDateString("sv-SE");
+}
+
+const tastingDate =
+  ref(todayIso());
+
+const tastingNote =
+  ref("");
+
+const bottleOpened =
+  ref(props.wine.quantity > 0);
+
+/* Plus de bouteille : « Bottle opened » décoché et désactivé. */
+watch(() => props.wine.quantity, quantity => {
+  if (quantity === 0) {
+    bottleOpened.value = false;
+  }
+});
+
+const canAddTasting =
+  computed(() =>
+    !sendBlocked.value &&
+    tastingNote.value.trim() !== "" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(tastingDate.value) &&
+    tastingDate.value <= todayIso()
+  );
+
+function step(
+  delta: 1 | -1
+) {
+  void changeStock({
+    wineId: props.wine.id,
+    delta,
+    reason: delta < 0 ? "opened" : "purchase",
+  });
+}
+
+async function saveTasting() {
+  if (!canAddTasting.value) {
+    return;
+  }
+
+  await addTasting({
+    wineId: props.wine.id,
+    tastingId: null,
+    date: tastingDate.value,
+    note: tastingNote.value.trim(),
+    bottleOpened: bottleOpened.value && props.wine.quantity > 0,
+  });
+
+  if (wineRequest.value?.phase !== "error") {
+    tastingNote.value = "";
+    tastingDate.value = todayIso();
+  }
+}
 
 /* Champs affichés, valeur vide = « — ». */
 const fields =
@@ -83,6 +171,11 @@ const fields =
                 aria-label="Favorite"
               >★</span>
               {{ wine.name }}
+
+              <span
+                v-if="pending"
+                class="pending"
+              >Pending</span>
             </h2>
 
             <p
@@ -102,11 +195,33 @@ const fields =
         <dl class="card figures">
           <div>
             <dt>Bottles</dt>
-            <dd
-              class="strong"
-              :class="{ consumed: wine.quantity === 0 }"
-            >
-              {{ wine.quantity }}
+            <dd class="stock">
+              <button
+                type="button"
+                class="step"
+                aria-label="Bottle opened"
+                :disabled="!!sendBlocked || wine.quantity === 0"
+                @click="step(-1)"
+              >
+                −
+              </button>
+
+              <span
+                class="strong"
+                :class="{ consumed: wine.quantity === 0 }"
+              >
+                {{ wine.quantity }}
+              </span>
+
+              <button
+                type="button"
+                class="step"
+                aria-label="Bottle purchased"
+                :disabled="!!sendBlocked"
+                @click="step(1)"
+              >
+                +
+              </button>
             </dd>
           </div>
 
@@ -125,6 +240,23 @@ const fields =
             <dd>{{ field.value || "—" }}</dd>
           </div>
         </dl>
+
+        <p
+          v-if="requestMessage"
+          class="request"
+          :class="requestMessage.tone"
+          role="status"
+        >
+          {{ requestMessage.text }}
+        </p>
+
+        <p
+          v-else-if="sendBlocked && !pending"
+          class="request"
+          role="status"
+        >
+          {{ sendBlocked }}
+        </p>
 
         <WinePhoto
           :photo-key="wine.photo"
@@ -157,6 +289,45 @@ const fields =
         >
           No tasting yet.
         </p>
+
+        <form
+          class="card tasting-form"
+          @submit.prevent="saveTasting"
+        >
+          <h3>Add tasting</h3>
+
+          <input
+            v-model="tastingDate"
+            type="date"
+            aria-label="Date of the tasting"
+            :max="todayIso()"
+          >
+
+          <textarea
+            v-model="tastingNote"
+            rows="3"
+            placeholder="Note"
+            aria-label="Tasting note"
+            :maxlength="TASTING_NOTE_MAX_LENGTH"
+          />
+
+          <label class="check">
+            <input
+              v-model="bottleOpened"
+              type="checkbox"
+              :disabled="wine.quantity === 0"
+            >
+            Bottle opened
+          </label>
+
+          <button
+            type="submit"
+            class="button primary"
+            :disabled="!canAddTasting"
+          >
+            Add tasting
+          </button>
+        </form>
       </section>
     </div>
   </Teleport>
@@ -315,6 +486,99 @@ h3 {
 .tasting-note {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.pending {
+  margin-left: 6px;
+  padding: 1px 8px;
+
+  border-radius: 999px;
+
+  background: var(--warning);
+  color: var(--surface);
+
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.stock {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.step {
+  width: 36px;
+  height: 36px;
+
+  border: 1px solid var(--border);
+  border-radius: 999px;
+
+  background: var(--surface);
+  color: var(--primary);
+
+  font-size: 1.3rem;
+  line-height: 1;
+
+  cursor: pointer;
+}
+
+.step:disabled {
+  color: var(--text-muted);
+  opacity: 0.5;
+}
+
+.request {
+  margin: 0;
+  padding: 10px 12px;
+
+  border: 1px solid var(--border);
+  border-radius: 12px;
+
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: var(--font-size-sm);
+}
+
+.request.error {
+  border-color: var(--negative);
+
+  color: var(--negative);
+}
+
+.request.saved,
+.request.done {
+  color: var(--positive);
+}
+
+.tasting-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  padding: 12px 14px;
+}
+
+.tasting-form input[type="date"],
+.tasting-form textarea {
+  width: 100%;
+}
+
+.tasting-form textarea {
+  resize: vertical;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
 }
 
 .empty {

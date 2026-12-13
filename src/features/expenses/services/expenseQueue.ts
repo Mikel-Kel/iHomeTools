@@ -40,9 +40,11 @@ import {
 } from "@/features/expenses/services/mobileData";
 
 import {
-  readDataJson,
-  writeDataJson,
-} from "@/core/services/storage/dataStore";
+  eventFileName as newEventFileName,
+  readEventStatus,
+  writeEvent as writeEventFile,
+  writePullRequest,
+} from "@/core/services/storage/eventFiles";
 
 import { maintenance } from "@/core/services/appStatus/appStatusGuard";
 
@@ -94,12 +96,6 @@ const QUEUE_NAME = "mex.queue";
 
 const RETRY_INTERVAL_MS =
   60 * 1000;
-
-const EVENTS_FOLDER = "events";
-
-const CONTROL_FOLDER = "events/control";
-
-const STATUS_FOLDER = "events/status";
 
 export type QueueAction =
   | "save"
@@ -269,16 +265,6 @@ function pad(
   return String(value).padStart(2, "0");
 }
 
-/* Heure locale, AAAAMMJJHHMMSS (nom des événements de la PWA). */
-function fileStamp(
-  date: Date
-): string {
-  return (
-    `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` +
-    `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
-  );
-}
-
 /* Heure locale de l'iPhone, AAAA-MM-JJTHH:MM:SS (paidAt). */
 export function localDateTime(
   date: Date
@@ -297,7 +283,7 @@ function eventFileName(
       ? MOBILE_EXPENSE_CANCEL_SUFFIX
       : "";
 
-  return `PWA-${MOBILE_EXPENSE_EVENT_TRIGRAM}_${fileStamp(new Date())}_${item.expense.id}${suffix}.json`;
+  return newEventFileName(MOBILE_EXPENSE_EVENT_TRIGRAM, `${item.expense.id}${suffix}`);
 }
 
 async function writeEvent(
@@ -309,8 +295,8 @@ async function writeEvent(
     clientUpdatedAt: item.expense.clientUpdatedAt,
   };
 
-  await writeDataJson(
-    `${EVENTS_FOLDER}/${fileName}`,
+  await writeEventFile(
+    fileName,
     {
       eventType: item.action === "cancel"
         ? "MOBILE_EXPENSE_CANCELLED"
@@ -325,39 +311,6 @@ async function writeEvent(
   );
 }
 
-/* Demande de rapatriement, même forme que celle de la PWA (version 2). */
-async function writePullRequest(
-  fileName: string
-) {
-  const now =
-    new Date();
-
-  const eventId =
-    `PWA-${now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z")}` +
-    `-iphone-${crypto.randomUUID()}`;
-
-  const path =
-    `${EVENTS_FOLDER}/${fileName}`;
-
-  await writeDataJson(
-    `${CONTROL_FOLDER}/${eventId}.json`,
-    {
-      eventId,
-      type: "STORAGE_PULL_REQUESTED",
-      typeVersion: 2,
-      source: "iphone",
-      createdAt: now.toISOString(),
-      schemaVersion: 2,
-      payload: {
-        downloadPaths: [path],
-        deletePaths: [],
-        paths: [path],
-        reason: "Mobile expense",
-      },
-    }
-  );
-}
-
 /* Statut du Mac : refus définitif ; succès d'une annulation, qui quitte la file. */
 async function checkStatus(
   item: QueuedExpense
@@ -367,12 +320,12 @@ async function checkStatus(
   }
 
   const status =
-    asObject(await readDataJson(`${STATUS_FOLDER}/${item.fileName}`));
+    await readEventStatus(item.fileName);
 
   if (status?.status === "error") {
     update(item, {
       step: "rejected",
-      message: asString(status.message, "Rejected"),
+      message: status.message ?? "Rejected",
     });
 
     /* Cartes, sous-catégories ou parties peut-être changées entre-temps (contrat § 4.3) : tout est relu. */
@@ -411,7 +364,7 @@ export async function flushQueue() {
           update(item, { step: "written", known: true });
         }
 
-        await writePullRequest(fileName);
+        await writePullRequest(fileName, "Mobile expense");
         update(item, { step: "sent" });
 
       } else if (item.step === "sent") {

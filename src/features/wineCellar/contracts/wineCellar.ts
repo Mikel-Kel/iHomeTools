@@ -330,3 +330,61 @@ export function readWineCellar(
     wines: items(file.wines, readWine),
   };
 }
+
+/* =========================
+   Événements émis par l'iPhone (§ 3, gestes du cellier)
+
+   events/PWA-WIN_<AAAAMMJJHHMMSS>_W<WineID>.json
+   { eventType, version, timestamp, payload: { …, source } },
+   version 1 ; statut écrit par processEvent_WIN, message
+   affiché tel quel. Création, modification, photos,
+   suppression et données de base : iPad ou Mac seulement.
+========================= */
+
+export const WINE_EVENT_TRIGRAM = "WIN";
+
+export const WINE_EVENT_VERSION = 1;
+
+export type WineEventType =
+  | "WINE_STOCK_CHANGED"
+  | "WINE_TASTING_SAVED";
+
+/*
+  WINE_STOCK_CHANGED : payload { wineId, delta, reason,
+  source }. Variation (jamais une quantité) : deux appareils
+  ne s'écrasent pas. Refus : delta nul ou non entier, stock
+  qui deviendrait négatif.
+*/
+export type WineStockReason =
+  | "purchase"
+  | "opened"
+  | "correction";
+
+export interface WineStockChange {
+  wineId: number;
+  delta: number;
+  reason: WineStockReason;
+}
+
+/*
+  WINE_TASTING_SAVED : payload { wineId, tastingId, date,
+  note, bottleOpened, source } ; tastingId null : ajout
+  (seul cas de l'iPhone). date AAAA-MM-JJ, ni invalide ni
+  future ; bottleOpened retire aussi une bouteille.
+*/
+export const TASTING_NOTE_MAX_LENGTH = 500;
+
+export interface WineTastingSave {
+  wineId: number;
+  tastingId: number | null;
+  date: string;
+  note: string;
+  bottleOpened: boolean;
+}
+
+/* Suffixe du nom de fichier d'un événement de vin. */
+export function wineEventSuffix(
+  wineId: number
+): string {
+  return `W${wineId}`;
+}

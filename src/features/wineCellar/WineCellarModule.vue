@@ -29,10 +29,12 @@ import {
   refreshCellar,
 } from "@/features/wineCellar/services/cellarData";
 
+import { isWinePending } from "@/features/wineCellar/services/wineEvents";
+
 import { isPastDrinkBefore } from "@/features/wineCellar/wineFormat";
 
 /* =========================
-   Module Wine cellar (lot 1 : lecture)
+   Module Wine cellar
 
    Mêmes règles que la page Wine cellar de HomeTools
    (WineCellarView.vue), réduites pour l'iPhone, jamais
@@ -47,8 +49,10 @@ import { isPastDrinkBefore } from "@/features/wineCellar/wineFormat";
      absentes en dernier).
    Nombre de vins et de bouteilles de la sélection (comme
    HomeTools). Un vin en stock dont l'année « drink before »
-   est passée est signalé. Toucher une ligne : fiche du vin
-   (WineSheet.vue), qui suit les republications.
+   est passée est signalé, un vin dont un geste attend le Mac
+   est marqué « Pending ». Toucher une ligne : fiche du vin
+   (WineSheet.vue, gestes du cellier), qui suit les
+   republications.
 
    Cave lue quand le module est à l'écran : ouverture, retour
    depuis l'accueil, retour au premier plan, reconnexion.
@@ -449,6 +453,13 @@ watch(environment, (current, previous) => {
                 </span>
 
                 <span class="row-meta">
+                  <span
+                    v-if="isWinePending(wine.id)"
+                    class="pending"
+                  >
+                    Pending
+                  </span>
+
                   <span v-if="wine.locationLabel">{{ wine.locationLabel }}</span>
 
                   <span
@@ -739,6 +750,11 @@ watch(environment, (current, previous) => {
 
 .late {
   color: var(--negative);
+  font-weight: 600;
+}
+
+.pending {
+  color: var(--warning);
   font-weight: 600;
 }
 </style>
