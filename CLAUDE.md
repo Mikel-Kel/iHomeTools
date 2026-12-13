@@ -60,7 +60,7 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   ne part pas pendant la maintenance, envoi dès sa fin. Contrôle toutes les 5 min, toutes les minutes pendant une
   maintenance.
 - Stockage de l'iPhone : `browserStorage.ts`, localStorage préfixé `ht:<envId>:` (`mobile`, `currencies`, `mex.queue`,
-  `mex.lastCard`, `owner`, `subCategoryLabels`, `parties`, `budget.period`, `mobile.details`, `modules`, `home`, `portfolio`, `documents.tags`, `documents.various`, `documents.tourism`, `documents.folders`) ; IndexedDB (`largeStorage.ts`, même préfixe) :
+  `mex.lastCard`, `owner`, `subCategoryLabels`, `parties`, `budget.period`, `mobile.details`, `modules`, `home`, `portfolio`, `markets`, `documents.tags`, `documents.various`, `documents.tourism`, `documents.folders`) ; IndexedDB (`largeStorage.ts`, même préfixe) :
   `documents`, `wine`, `wine.photo:<clé>`.
 - Données : lecture et écriture par `/api/s3/read` et `/api/s3/write` (`store=data`, `src/core/services/storage/dataStore.ts`) ;
   jamais d'accès S3 direct. `mobile/mobile.json` et les devises de `settings/exchangeRates.json` : `src/features/expenses/services/mobileData.ts`
@@ -115,7 +115,10 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   regroupement « Other », toucher = part et valeur au centre ; couleurs `--chart-series-*` de HomeTools), résumé (`totals`), avertissements,
   positions sous un intertitre par type (`sortOrder` puis libellé, sous-total `securityTypes[].totals` du Mac s'il
   existe, titres sans type connu sous « Other »), liquidités, positions soldées ; `PositionSheet.vue` (détail, part par
-  dépositaire). Avertissements : « See warnings on iPad or Mac. » seulement (choix de Michel). Montré en entier sur chaque iPhone (portefeuille du ménage). Cours ou change « late » : date plus de
+  dépositaire). Pastilles Portfolio / Markets en tête (choix jamais gardé) : Markets montre les sections Markets et
+  FX Rates de l'accueil de HomeTools (`settings/homeSummary.json`, lecteur `contracts/homeSummary.ts` repris de
+  HomeTools, taux `tag: "S"` seulement, sans les titres ; `services/marketSummary.ts`, `components/MarketsPanel.vue`),
+  lu avec la capacité aux mêmes moments que le portefeuille, copie gardée (`markets`). Avertissements : « See warnings on iPad or Mac. » seulement (choix de Michel). Montré en entier sur chaque iPhone (portefeuille du ménage). Cours ou change « late » : date plus de
   7 jours avant le jour de publication (seuil de l'iPhone, le Mac n'en a pas). Aucun total calculé par l'iPhone.
 - Module Documents (`src/features/documents/`, capacité `documents`, **lecture seule**, aucun événement `TOC`) :
   **source unique avec HomeTools** (choix de Michel) : `archive/index.json` et `archive/<année>.json` (contrat
@@ -185,7 +188,7 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   un refus, `mobile.json` est relu.
 - Pièces reprises de HomeTools (`proxyClient`, `proxyKeyVault`, `environmentGuard`, `contracts/environment.ts`,
   `contracts/read.ts`, `contracts/appStatus.ts`, lecteurs `archive.ts`, `documentTags.ts` et `archiveSubFolders.ts` du module Documents,
-  `wineCellar.ts` du module Wine cellar) : garder le même comportement ; une correction faite d'un côté se reporte de l'autre.
+  `wineCellar.ts` du module Wine cellar, `homeSummary.ts` du module Portfolio) : garder le même comportement ; une correction faite d'un côté se reporte de l'autre.
 - Interface en anglais, commentaires en français. Champs à 16 px au moins (pas de zoom Safari), zones sûres
   (`--safe-top`, `--safe-bottom`), mode sombre selon l'iPhone.
 

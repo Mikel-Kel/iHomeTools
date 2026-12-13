@@ -20,6 +20,8 @@ import { readDataJson } from "@/core/services/storage/dataStore";
 
 import { log } from "@/core/utils/logger";
 
+import { loadMarketSummary } from "@/features/portfolio/services/marketSummary";
+
 import {
   PORTFOLIO_FILE,
   PORTFOLIO_FOLDER,
@@ -97,8 +99,12 @@ async function loadPortfolio() {
   }
 }
 
+/* « Refresh » : portefeuille, marchés et changes. */
 export function refreshPortfolio() {
-  return loadPortfolio();
+  return Promise.all([
+    loadPortfolio(),
+    loadMarketSummary(),
+  ]);
 }
 
 /* Posé une fois au démarrage (portfolio.ts). */

@@ -6,6 +6,7 @@ import {
 
 import { formatAmount } from "@/core/utils/amountFormat";
 
+import MarketsPanel from "@/features/portfolio/components/MarketsPanel.vue";
 import PortfolioPie from "@/features/portfolio/components/PortfolioPie.vue";
 import PositionSheet from "@/features/portfolio/components/PositionSheet.vue";
 
@@ -43,8 +44,22 @@ import {
    connu à la fin, sous « Other »), dans l'ordre du Mac à
    l'intérieur d'un type, liquidités et positions soldées.
    Toucher une position : son détail (PositionSheet.vue).
-   Aucun total calculé par l'iPhone.
+   Aucun total calculé par l'iPhone. Pastille Markets :
+   marchés et changes du résumé de HomeTools
+   (MarketsPanel.vue) ; choix jamais gardé.
 ========================= */
+
+type PortfolioView =
+  | "portfolio"
+  | "markets";
+
+const viewOptions: { value: PortfolioView; label: string }[] = [
+  { value: "portfolio", label: "Portfolio" },
+  { value: "markets", label: "Markets" },
+];
+
+const view =
+  ref<PortfolioView>("portfolio");
 
 interface PositionGroup {
   key: string;
@@ -140,8 +155,28 @@ function priceText(
 
 <template>
   <main class="portfolio">
+    <div
+      class="chips"
+      role="group"
+      aria-label="View"
+    >
+      <button
+        v-for="option in viewOptions"
+        :key="option.value"
+        type="button"
+        class="chip"
+        :class="{ active: view === option.value }"
+        :aria-pressed="view === option.value"
+        @click="view = option.value"
+      >
+        {{ option.label }}
+      </button>
+    </div>
+
+    <MarketsPanel v-if="view === 'markets'" />
+
     <p
-      v-if="!portfolio && portfolioLoading"
+      v-else-if="!portfolio && portfolioLoading"
       class="state"
     >
       Loading…
@@ -414,6 +449,36 @@ h2 {
 
   color: var(--text-soft);
   text-align: center;
+}
+
+.chips {
+  flex: none;
+
+  display: flex;
+  gap: 6px;
+}
+
+.chip {
+  min-height: 32px;
+  padding: 0 14px;
+
+  border: 1px solid var(--border);
+  border-radius: 999px;
+
+  background: var(--surface);
+  color: var(--text-soft);
+
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+
+  cursor: pointer;
+}
+
+.chip.active {
+  border-color: var(--primary);
+
+  background: var(--primary);
+  color: var(--surface);
 }
 
 .card {
