@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   computed,
+  defineAsyncComponent,
   onBeforeUnmount,
   onMounted,
   ref,
@@ -15,12 +16,17 @@ import {
   fileKind,
 } from "@/features/documents/services/documentFile";
 
+/* pdf.js chargé seulement à l'ouverture d'un PDF. */
+const PdfPages =
+  defineAsyncComponent(() => import("@/features/documents/components/PdfPages.vue"));
+
 /* =========================
    Visualiseur d'un document
 
    Plein écran au-dessus de l'app : le fichier est lu par le
    proxy (documentFile.ts), puis affiché dans l'app (PDF dans
-   un cadre, image) ; les autres types n'ont pas d'aperçu.
+   toutes les pages par pdf.js, PdfPages.vue ; image) ; les
+   autres types n'ont pas d'aperçu.
    « Share » : feuille de partage d'iOS avec le fichier
    (aperçu complet, enregistrer dans Fichiers, imprimer…),
    sinon lien de téléchargement. On ne quitte jamais l'app :
@@ -49,6 +55,10 @@ const error =
   ref("");
 
 const shareError =
+  ref("");
+
+/* PDF illisible par pdf.js : Share ou Download reste possible. */
+const pdfError =
   ref("");
 
 const kind =
@@ -171,11 +181,17 @@ onBeforeUnmount(() => {
           Loading…
         </p>
 
-        <iframe
-          v-else-if="kind === 'pdf'"
-          class="pdf"
-          :src="url"
-          :title="title"
+        <p
+          v-else-if="kind === 'pdf' && pdfError"
+          class="state error"
+        >
+          This PDF cannot be shown here ({{ pdfError }}): use {{ canShare ? "Share" : "Download" }}.
+        </p>
+
+        <PdfPages
+          v-else-if="kind === 'pdf' && file"
+          :file="file"
+          @failed="pdfError = $event"
         />
 
         <div
@@ -280,16 +296,6 @@ onBeforeUnmount(() => {
 
 .state.error {
   color: var(--negative);
-}
-
-.pdf {
-  flex: 1;
-
-  width: 100%;
-
-  border: none;
-
-  background: #ffffff;
 }
 
 .image {

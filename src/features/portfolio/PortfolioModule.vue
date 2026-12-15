@@ -61,6 +61,14 @@ const viewOptions: { value: PortfolioView; label: string }[] = [
 const view =
   ref<PortfolioView>("portfolio");
 
+/* Titre touché dans Markets : détail de sa position. */
+function openPosition(
+  securityId: number
+) {
+  selected.value =
+    portfolio.value?.positions.find(position => position.securityId === securityId) ?? null;
+}
+
 interface PositionGroup {
   key: string;
   title: string;
@@ -173,7 +181,10 @@ function priceText(
       </button>
     </div>
 
-    <MarketsPanel v-if="view === 'markets'" />
+    <MarketsPanel
+      v-if="view === 'markets'"
+      @open-position="openPosition"
+    />
 
     <p
       v-else-if="!portfolio && portfolioLoading"

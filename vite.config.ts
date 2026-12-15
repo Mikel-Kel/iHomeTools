@@ -8,6 +8,11 @@ export default defineConfig(({ mode }) => ({
 
   plugins: [vue()],
 
+  /* pdf.js (environ 560 Ko) n'est chargé qu'à l'ouverture d'un PDF (PdfPages.vue). */
+  build: {
+    chunkSizeWarningLimit: 700,
+  },
+
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },

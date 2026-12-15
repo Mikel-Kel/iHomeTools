@@ -16,11 +16,16 @@ import {
      { "markets": {
          "indices": [ { id, code, close, delta, ytd, y1, asOf } ],
          "fx":      [ { id, code, rate, tag, delta, ytd, y1, asOf } ],
-         …
+         "securities": [ { id, code, close, delta, ytd, y1, asOf,
+                           description, isin, currency } ]
      } }
    delta, ytd et y1 sont déjà en pour cent. Seuls les taux de
-   change marqués tag "S" sont affichés. La section securities
-   n'est pas lue : les titres sont dans Portfolio.
+   change marqués tag "S" sont affichés. Titres : ceux de
+   securities.list d'AppParameters.json marqués enabled, dans
+   cet ordre, avec leur description (exportHomeSummary) ;
+   HomeTools relit AppParameters.json pour le même résultat,
+   l'iPhone prend ceux du fichier. Un titre sans cours n'est
+   pas affiché.
 ========================= */
 
 export const HOME_SUMMARY_FOLDER = "settings";
@@ -47,9 +52,20 @@ export interface FXRate
   rate: number;
 }
 
+export interface SecurityQuote
+  extends Performance {
+  id: number;
+  code: string;
+  value: number;
+  description: string;
+  isin: string | null;
+  currency: string | null;
+}
+
 export interface HomeSummary {
   indices: MarketIndex[];
   fx: FXRate[];
+  securities: SecurityQuote[];
 }
 
 function asNullableString(
@@ -82,8 +98,11 @@ function objects(
 export function readHomeSummary(
   raw: unknown
 ): HomeSummary {
+  const summary =
+    asObject(raw);
+
   const markets =
-    asObject(asObject(raw)?.markets);
+    asObject(summary?.markets);
 
   return {
     indices:
@@ -103,5 +122,22 @@ export function readHomeSummary(
           code: asString(item.code),
           rate: asNumber(item.rate),
         })),
+
+    /*
+      Emplacement attendu : markets.securities. La racine
+      du fichier est tolérée si la section y est déplacée.
+    */
+    securities:
+      objects(markets?.securities ?? summary?.securities)
+        .map((item, index) => ({
+          ...readPerformance(item),
+          id: asNumber(item.id, index),
+          code: asString(item.code),
+          value: asNullableNumber(item.close ?? item.value ?? item.rate ?? item.price),
+          description: asString(item.description, asString(item.code)),
+          isin: asNullableString(item.isin),
+          currency: asNullableString(item.currency),
+        }))
+        .filter((item): item is SecurityQuote => item.value !== null),
   };
 }

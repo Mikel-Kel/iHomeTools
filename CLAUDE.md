@@ -115,9 +115,10 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   regroupement « Other », toucher = part et valeur au centre ; couleurs `--chart-series-*` de HomeTools), résumé (`totals`), avertissements,
   positions sous un intertitre par type (`sortOrder` puis libellé, sous-total `securityTypes[].totals` du Mac s'il
   existe, titres sans type connu sous « Other »), liquidités, positions soldées ; `PositionSheet.vue` (détail, part par
-  dépositaire). Pastilles Portfolio / Markets en tête (choix jamais gardé) : Markets montre les sections Markets et
-  FX Rates de l'accueil de HomeTools (`settings/homeSummary.json`, lecteur `contracts/homeSummary.ts` repris de
-  HomeTools, taux `tag: "S"` seulement, sans les titres ; `services/marketSummary.ts`, `components/MarketsPanel.vue`),
+  dépositaire). Pastilles Portfolio / Markets en tête (choix jamais gardé) : Markets montre les sections Markets,
+  FX Rates et Securities de l'accueil de HomeTools (`settings/homeSummary.json`, lecteur `contracts/homeSummary.ts` repris de
+  HomeTools, taux `tag: "S"` seulement ; titres dans l'ordre du fichier, déjà filtrés par le Mac sur `securities.list`
+  d'`AppParameters.json`, description et devise sous le code, toucher un titre détenu ouvre sa position ; `services/marketSummary.ts`, `components/MarketsPanel.vue`),
   lu avec la capacité aux mêmes moments que le portefeuille, copie gardée (`markets`). Avertissements : « See warnings on iPad or Mac. » seulement (choix de Michel). Montré en entier sur chaque iPhone (portefeuille du ménage). Cours ou change « late » : date plus de
   7 jours avant le jour de publication (seuil de l'iPhone, le Mac n'en a pas). Aucun total calculé par l'iPhone.
 - Module Documents (`src/features/documents/`, capacité `documents`, **lecture seule**, aucun événement `TOC`) :
@@ -139,7 +140,9 @@ dans `../hometools-proxy`. Chacun a son propre CLAUDE.md.
   (`settings/variousFolders.json`, `tourismFolders.json`, lecteur `contracts/archiveSubFolders.ts` repris de HomeTools,
   copies `documents.various`, `documents.tourism`) ; remis à zéro au changement de dossier. Pas de filtre d'année. Tri par date puis `tocid` décroissants, au plus 100 lignes ; aucune partie pour
   -1 (N/A) et 0 (To assign). `DocumentViewer.vue` : fichier lu par `/api/s3/read` (`store=archives`, `documentFile.ts`), jamais
-  gardé, montré dans l'app en plein écran (PDF dans un cadre, image), « Share » (feuille de partage d'iOS) ou
+  gardé, montré dans l'app en plein écran (PDF : toutes les pages dessinées par pdf.js, `pdfjs-dist` build legacy, 6.2.108 au moins pour la faille
+  GHSA-hq66-cqwq-w95j, chargé à la demande, `components/PdfPages.vue`, pages proches de l'écran seules dessinées, zoom + / − de
+  100 à 300 % ; Safari n'affiche que la première page d'un PDF dans un cadre ; image), « Share » (feuille de partage d'iOS) ou
   « Download » ; confirmation au-delà de 20 Mo. On ne quitte jamais l'app (pas de bouton retour en web app).
 - Module Wine cellar (`src/features/wineCellar/`, capacité `wineCellar`, `true` pour Home seulement ; périmètre choisi
   par Michel le 2026-12-13 : lecture, puis gestes du cellier, en ligne seulement) : `wine/cellar.json` version 2 (contrat

@@ -5,6 +5,8 @@ import { formatAmount } from "@/core/utils/amountFormat";
 
 import { formatDay } from "@/features/portfolio/portfolioFormat";
 
+import { portfolio } from "@/features/portfolio/services/portfolioData";
+
 import {
   marketSummary,
   marketSummaryError,
@@ -14,21 +16,31 @@ import {
 /* =========================
    Marchés et changes
 
-   Sections Markets et FX Rates de l'accueil de HomeTools
-   (settings/homeSummary.json), mêmes colonnes et mêmes
-   formats : clôture en entier, taux à 4 décimales, Δ D à
-   2 décimales, YTD et 1 Y à 1 décimale (pour cent publiés
-   par le Mac). « As of » : date la plus récente des deux
-   sections.
+   Sections Markets, FX Rates et Securities de l'accueil de
+   HomeTools (settings/homeSummary.json), mêmes colonnes et
+   mêmes formats : clôture d'un indice en entier, d'un titre
+   à 2 décimales (description et devise en dessous), taux à
+   4 décimales, Δ D à 2 décimales, YTD et 1 Y à 1 décimale
+   (pour cent publiés par le Mac). « As of » : date la plus
+   récente des trois sections. Toucher un titre détenu : sa
+   position (comme le lien de HomeTools vers Portfolio).
 ========================= */
+
+const emit =
+  defineEmits<{
+    openPosition: [securityId: number];
+  }>();
 
 interface MarketRow {
   key: string;
   code: string;
+  detail: string;
   value: string;
   change: number | null;
   ytd: number | null;
   y1: number | null;
+  /* Titre détenu dans le portefeuille : ligne touchable. */
+  securityId: number | null;
 }
 
 const indices =
@@ -36,10 +48,12 @@ const indices =
     (marketSummary.value?.indices ?? []).map(index => ({
       key: `index-${index.id}`,
       code: index.code,
+      detail: "",
       value: formatAmount(index.value, 0),
       change: index.change,
       ytd: index.ytd,
       y1: index.y1,
+      securityId: null,
     }))
   );
 
@@ -48,10 +62,47 @@ const rates =
     (marketSummary.value?.fx ?? []).map(rate => ({
       key: `fx-${rate.id}`,
       code: rate.code,
+      detail: "",
       value: rate.rate.toFixed(4),
       change: rate.change,
       ytd: rate.ytd,
       y1: rate.y1,
+      securityId: null,
+    }))
+  );
+
+/* Position ouverte du titre (par l'ISIN), sinon null. */
+function heldSecurityId(
+  isin: string | null
+): number | null {
+  const data =
+    portfolio.value;
+
+  if (!data || !isin) {
+    return null;
+  }
+
+  const security =
+    data.securities.find(item => item.isin === isin);
+
+  return security && data.positions.some(position => position.securityId === security.securityId)
+    ? security.securityId
+    : null;
+}
+
+const securities =
+  computed<MarketRow[]>(() =>
+    (marketSummary.value?.securities ?? []).map(security => ({
+      key: `security-${security.id}`,
+      code: security.code,
+      detail: [security.description, security.currency]
+        .filter(part => part && part !== security.code)
+        .join(" · "),
+      value: formatAmount(security.value, 2),
+      change: security.change,
+      ytd: security.ytd,
+      y1: security.y1,
+      securityId: heldSecurityId(security.isin),
     }))
   );
 
@@ -60,6 +111,7 @@ const sections =
     [
       { title: "Markets", valueTitle: "Closing", rows: indices.value },
       { title: "FX Rates", valueTitle: "Rate", rows: rates.value },
+      { title: "Securities", valueTitle: "Closing", rows: securities.value },
     ].filter(section => section.rows.length > 0)
   );
 
@@ -69,6 +121,7 @@ const asOf =
     [
       ...(marketSummary.value?.indices ?? []),
       ...(marketSummary.value?.fx ?? []),
+      ...(marketSummary.value?.securities ?? []),
     ]
       .map(item => item.asOf)
       .filter((day): day is string => day !== null)
@@ -151,17 +204,30 @@ function performanceClass(
         <span>1 Y</span>
       </div>
 
-      <div
+      <component
+        :is="row.securityId === null ? 'div' : 'button'"
         v-for="row in section.rows"
         :key="row.key"
+        :type="row.securityId === null ? undefined : 'button'"
         class="grid row"
+        :class="{ link: row.securityId !== null }"
+        @click="row.securityId !== null && emit('openPosition', row.securityId)"
       >
-        <span class="code">{{ row.code }}</span>
+        <span class="code">
+          {{ row.code }}
+
+          <span
+            v-if="row.detail"
+            class="detail"
+          >
+            {{ row.detail }}
+          </span>
+        </span>
         <span>{{ row.value }}</span>
         <span :class="performanceClass(row.change)">{{ formatPercent(row.change, 2) }}</span>
         <span :class="performanceClass(row.ytd)">{{ formatPercent(row.ytd, 1) }}</span>
         <span :class="performanceClass(row.y1)">{{ formatPercent(row.y1, 1) }}</span>
-      </div>
+      </component>
     </section>
 
     <p
@@ -253,6 +319,39 @@ function performanceClass(
 
 .row > .code {
   font-weight: 600;
+}
+
+/* Description et devise d'un titre, sous son code. */
+.detail {
+  display: block;
+
+  overflow: hidden;
+
+  color: var(--text-soft);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+button.row {
+  width: 100%;
+
+  border-right: none;
+  border-bottom: none;
+  border-left: none;
+
+  background: transparent;
+  color: var(--text);
+
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+
+  cursor: pointer;
+}
+
+button.row:active {
+  background: var(--primary-soft);
 }
 
 .gain {
